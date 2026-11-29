@@ -21,7 +21,7 @@ def layout(preheader, title, intro, button=None, code=None, outro='', note=''):
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">{preheader}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{BG}"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
-<tr><td style="padding:0 4px 18px;{HEAD};font-size:26px;font-weight:800;letter-spacing:-1px;color:#24533d">&#9651; horizonsgpx<span style="color:{GOLD}">.</span></td></tr>
+<tr><td style="padding:0 4px 18px"><img src="https://horizonsgpx.com/brand/logo-horizontal.png" width="240" alt="HorizonsGPX" style="display:block;border:0;width:240px;max-width:70%;height:auto"></td></tr>
 <tr><td style="background:#ffffff;border:1px solid {LINE};border-radius:16px;padding:40px 36px">
 <h1 style="margin:0 0 16px;{HEAD};font-size:27px;line-height:1.2;letter-spacing:-1px;font-weight:700;color:{INK}">{title}</h1>
 <p style="margin:0;{BODY};font-size:15px;line-height:1.7;color:{INK}">{intro}</p>
