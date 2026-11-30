@@ -115,26 +115,29 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 <table>
 <tr><th>Données</th><th>Finalité</th><th>Base légale</th></tr>
 <tr><td>Prénom, nom, adresse e-mail, mot de passe (stocké chiffré, jamais lisible)</td><td>Création et gestion du compte, connexion, envoi des e-mails de confirmation et de réinitialisation</td><td>Exécution du contrat</td></tr>
-<tr><td>Parcours : points, tracés, étapes, réglages, brouillon, fichiers GPX importés</td><td>Calcul, sauvegarde et synchronisation de vos parcours</td><td>Exécution du contrat</td></tr>
+<tr><td>Parcours : points, tracés, étapes, réglages, brouillon, fichiers GPX importés ; listes de points (fichiers KMZ importés ou créés, noms et notes)</td><td>Calcul, sauvegarde et synchronisation de vos parcours et de vos points</td><td>Exécution du contrat</td></tr>
 <tr data-if="proOuvert"><td>Offre souscrite, statut et dates d'abonnement, identifiant client Stripe</td><td>Gestion de l'offre Pro, facturation</td><td>Exécution du contrat ; obligation légale (comptabilité)</td></tr>
 <tr><td>Données techniques (adresse IP, journaux de connexion)</td><td>Sécurité, prévention des abus, bon fonctionnement</td><td>Intérêt légitime</td></tr>
-<tr><td>Échanges avec le support</td><td>Répondre à vos demandes</td><td>Intérêt légitime / exécution du contrat</td></tr>
+<tr><td>Échanges avec le support, signalements de problèmes et suggestions envoyés par e-mail (un signalement est prérempli avec l'adresse de la page et le type de navigateur, modifiables avant envoi)</td><td>Répondre à vos demandes, corriger et améliorer le service</td><td>Intérêt légitime / exécution du contrat</td></tr>
 </table>
 <p>Les coordonnées de géolocalisation de votre appareil, si vous l'autorisez, servent uniquement à centrer la carte dans votre navigateur ; elles ne sont pas enregistrées sur nos serveurs. Aucune donnée n'est vendue, aucune publicité n'est affichée et aucune décision automatisée produisant des effets juridiques n'est prise à votre égard.</p>
 <h3>Destinataires et sous-traitants</h3>
 <table>
 <tr><th>Service</th><th>Rôle</th><th>Données concernées</th></tr>
-<tr><td>Supabase (base de données et authentification, région UE — Irlande)</td><td>Hébergement des comptes et des parcours</td><td>Compte, parcours<span data-if="proOuvert">, abonnement</span></td></tr>
-<tr><td>GitHub Pages</td><td>Hébergement du Site</td><td>Adresse IP, données techniques de connexion</td></tr>
+<tr><td>Supabase (base de données et authentification, région UE — Irlande)</td><td>Hébergement des comptes, des parcours et des listes de points</td><td>Compte, parcours, listes de points<span data-if="proOuvert">, abonnement</span></td></tr>
+<tr><td>Cloudflare, Inc. (Cloudflare Pages et DNS)</td><td>Hébergement et diffusion du Site, gestion du nom de domaine</td><td>Adresse IP, données techniques de connexion</td></tr>
+<tr><td>Resend (envoi depuis sa région UE — Irlande)</td><td>Envoi des e-mails liés au compte : confirmation, mot de passe, sécurité</td><td>Adresse e-mail, contenu de l'e-mail</td></tr>
+<tr><td>OVHcloud (redirection de l'adresse de contact) et Google (messagerie Gmail)</td><td>Réception des messages que vous nous envoyez</td><td>Adresse e-mail, contenu de votre message</td></tr>
 <tr><td>BRouter (brouter.de)</td><td>Calcul des itinéraires</td><td>Coordonnées des points de votre tracé</td></tr>
 <tr><td>Open-Meteo</td><td>Altitudes pour estimer le dénivelé (si BRouter ne les fournit pas)</td><td>Coordonnées échantillonnées du tracé</td></tr>
 <tr><td>Nominatim / OpenStreetMap</td><td>Recherche d'adresses et tuiles de carte</td><td>Adresses saisies, zone affichée, adresse IP</td></tr>
+<tr><td>OpenFreeMap (tiles.openfreemap.org)</td><td>Fond de carte</td><td>Zone affichée, adresse IP</td></tr>
 <tr><td>Google Fonts</td><td>Polices de caractères du Site</td><td>Adresse IP</td></tr>
 <tr data-if="proOuvert"><td>Stripe Payments Europe Ltd (à l'ouverture de l'offre Pro)</td><td>Paiement des abonnements</td><td>E-mail, données de paiement saisies chez Stripe</td></tr>
 <tr><td>Google Maps (uniquement si vous cliquez sur Street View)</td><td>Affichage de la vue</td><td>Coordonnées du point choisi ; vous quittez alors le Site</td></tr>
 </table>
 <h3>Transferts hors de l'Union européenne</h3>
-<p>Certains prestataires (GitHub, Google, ainsi que les sociétés mères de certains services) peuvent traiter des données hors de l'Union européenne, notamment aux États-Unis. Ces transferts sont encadrés par une décision d'adéquation (Data Privacy Framework) ou par des clauses contractuelles types de la Commission européenne.</p>
+<p>Certains prestataires (Cloudflare, Resend, Google, ainsi que les sociétés mères de certains services) peuvent traiter des données hors de l'Union européenne, notamment aux États-Unis. Ces transferts sont encadrés par une décision d'adéquation (Data Privacy Framework) ou par des clauses contractuelles types de la Commission européenne.</p>
 <h3>Durées de conservation</h3>
 <ul>
 <li>Compte et parcours : tant que le compte existe ; supprimés dès la suppression du compte depuis « Mon espace ». Les comptes inactifs depuis plus de 3 ans peuvent être supprimés après information par e-mail.</li>
@@ -151,7 +154,7 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 
 <!-- ===================== COOKIES ===================== -->
 <h2 id="cookies">4. Cookies et stockage local</h2>
-<p>Le Site <b>n'utilise aucun cookie publicitaire, aucun outil de mesure d'audience et aucun traceur tiers</b>. Il utilise uniquement le stockage local de votre navigateur (« localStorage »), strictement nécessaire au service demandé : maintien de votre session de connexion, brouillon et copie locale de vos parcours, état de synchronisation. Ces éléments ne nécessitent pas votre consentement (article 82 de la loi Informatique et Libertés) ; vous pouvez les effacer depuis les réglages de votre navigateur, ce qui vous déconnectera. Les services de tuiles cartographiques et de polices reçoivent votre adresse IP lors du chargement des ressources (voir ci-dessus).</p>
+<p>Le Site <b>n'utilise aucun cookie publicitaire, aucun outil de mesure d'audience et aucun traceur tiers</b>. Il utilise uniquement le stockage local de votre navigateur (« localStorage »), strictement nécessaire au service demandé : maintien de votre session de connexion, brouillon et copie locale de vos parcours et de vos listes de points, état de synchronisation, préférence de fond de carte et mémorisation de l'annonce déjà affichée. Ces éléments ne nécessitent pas votre consentement (article 82 de la loi Informatique et Libertés) ; vous pouvez les effacer depuis les réglages de votre navigateur, ce qui vous déconnectera. Les services de tuiles cartographiques et de polices reçoivent votre adresse IP lors du chargement des ressources (voir ci-dessus).</p>
 
 <!-- ===================== CRÉDITS ===================== -->
 <h2 id="credits">5. Crédits et licences</h2>
@@ -160,6 +163,7 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 <li>Calcul d'itinéraires : <a href="https://brouter.de" rel="noopener noreferrer">BRouter</a>.</li>
 <li>Données d'altitude : <a href="https://open-meteo.com" rel="noopener noreferrer">Open-Meteo.com</a> (licence CC BY 4.0).</li>
 <li>Recherche d'adresses : Nominatim / OpenStreetMap Foundation.</li>
+<li>Fond de carte : <a href="https://openfreemap.org" rel="noopener noreferrer">OpenFreeMap</a>, © <a href="https://openmaptiles.org" rel="noopener noreferrer">OpenMapTiles</a>, données OpenStreetMap ; affichage avec <a href="https://maplibre.org" rel="noopener noreferrer">MapLibre</a>.</li>
 <li>Carte interactive : <a href="https://leafletjs.com" rel="noopener noreferrer">Leaflet</a>. Interface : React. Authentification et base de données : Supabase.</li>
 <li>Polices : DM Sans et Manrope (Google Fonts, licence SIL Open Font).</li>
 </ul>
