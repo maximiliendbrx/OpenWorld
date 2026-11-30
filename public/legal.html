@@ -24,6 +24,8 @@
   p,li{font-size:15px}
   table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;background:#fff}
   th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  /* Petits écrans : chaque ligne de tableau devient une fiche, sans défilement horizontal. */
+  @media (max-width:520px){table,tbody,tr,td{display:block}table{background:none}tr:first-child{display:none}tr{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 0;margin:0 0 8px}td{border:0;padding:3px 12px;overflow-wrap:anywhere}td:first-child{font-weight:700}table.bases td:last-child::before{content:"Base légale : ";color:var(--muted)}}
   th{background:#eef3ea}
   .meta{color:var(--muted);font-size:13px}
   .todo{background:var(--warn);padding:1px 6px;border-radius:4px;font-weight:600}
@@ -112,7 +114,7 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 <h3>Responsable du traitement</h3>
 <p><span data-f="nom"></span>, <span data-f="adresse"></span> — contact : <span data-f="email"></span>.</p>
 <h3>Données collectées, finalités et bases légales</h3>
-<table>
+<table class="bases">
 <tr><th>Données</th><th>Finalité</th><th>Base légale</th></tr>
 <tr><td>Prénom, nom, adresse e-mail, mot de passe (stocké chiffré, jamais lisible)</td><td>Création et gestion du compte, connexion, envoi des e-mails de confirmation et de réinitialisation</td><td>Exécution du contrat</td></tr>
 <tr><td>Parcours : points, tracés, étapes, réglages, brouillon, fichiers GPX importés ; listes de points (fichiers KMZ importés ou créés, noms et notes)</td><td>Calcul, sauvegarde et synchronisation de vos parcours et de vos points</td><td>Exécution du contrat</td></tr>
