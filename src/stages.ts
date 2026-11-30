@@ -10,6 +10,11 @@ export function stageRange(points: Point[], boundaries: string[], stage: number 
   };
 }
 
+/** Après « Annuler » ou « Rétablir », la vue reste la même ; si l’étape affichée n’existe plus, on passe à la dernière. */
+export function stageAfterHistory(stage: number | null, boundaryCount: number): number | null {
+  return stage === null ? null : Math.min(stage, boundaryCount);
+}
+
 /** Split a formerly shared endpoint when one stage moves it. */
 export function replaceStagePoints(points: Point[], boundaries: string[], stage: number | null, next: Point[]): Point[] | null {
   const { start, end } = stageRange(points, boundaries, stage);

@@ -5,7 +5,7 @@ import { Bug, Wrench, Flag, Mountain, ArrowUpRight, Download, Upload, Plus, X, U
 import { calculateRoute, continuousSegments, createGpx, routeKey, MAX_POINTS, type Activity, type Point, type Route } from './routing';
 import { calculateAscent } from './elevation';
 import { importGpx } from './gpx';
-import { stageRange, replaceStagePoints, pointLabel } from './stages';
+import { stageRange, stageAfterHistory, replaceStagePoints, pointLabel } from './stages';
 import AccountPanel, { type AccountUser } from './AccountPanel';
 import { FREE_SAVED_LIMIT, SUBSCRIPTIONS_ENABLED, canSaveMore, startCheckout, type Plan } from './plan';
 import { readDraft, readSaved, writeDraft, writeSaved, type CachedRoute, type SavedRoute, type Snapshot } from './storage';
@@ -338,7 +338,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     destination.push(historyEntry());
     cachedRoute.current = entry.cached;
     userStarted.current = true;
-    setPoints(entry.points); setBoundaries(entry.boundaries); setSelectedStage(null); setInsertAfter(null); setError('');
+    setPoints(entry.points); setBoundaries(entry.boundaries); setSelectedStage(stage => stageAfterHistory(stage, entry.boundaries.length)); setInsertAfter(null); setError('');
   };
   const undo = () => restoreHistory(history.current, redoHistory.current);
   const redo = () => restoreHistory(redoHistory.current, history.current);
