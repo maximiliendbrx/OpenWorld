@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, CircleMarker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { Bug, Wrench, Flag, Mountain, ArrowUpRight, Download, Upload, Plus, X, Undo2, Redo2, RotateCcw, Trash2, LocateFixed, Expand, MapPin, ChevronDown, ArrowDown, LoaderCircle, Check, Info, PersonStanding, Save, FolderOpen, Pencil } from 'lucide-react';
+import { Bug, Flag, Mountain, ArrowUpRight, Download, Upload, Plus, X, Undo2, Redo2, RotateCcw, Trash2, LocateFixed, Expand, MapPin, ChevronDown, ArrowDown, LoaderCircle, Check, Info, PersonStanding, Save, FolderOpen, Pencil } from 'lucide-react';
 import { calculateRoute, continuousSegments, createGpx, routeKey, MAX_POINTS, type Activity, type Point, type Route } from './routing';
 import { calculateAscent } from './elevation';
 import { importGpx } from './gpx';
@@ -20,6 +20,7 @@ import NewRouteModal, { ActivityIcon } from './NewRouteModal';
 import HomeScreen from './HomeScreen';
 import ConfirmDialog from './ConfirmDialog';
 import ContactDialog from './ContactDialog';
+import BetaNotice from './BetaNotice';
 import { betaNoticeSeen, feedbackLink, problemLink, rememberBetaNotice, shouldShowBetaNotice } from './feedback';
 import { locationSentence } from './geolocation';
 import { routeSignature, AUTOSAVE_DELAY_MS, AUTOSAVE_MIN_POINTS } from './autosave';
@@ -530,7 +531,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     </main>}
     {libraryOpen && <PointLibrary library={library} onChange={changeLibrary} activeIds={activeIds} onToggle={toggleCollection} onClose={() => { setLibraryOpen(false); setEditPoint(null); setLibraryTarget(null); }} initialCollection={libraryTarget} showToggle={!home} onPlace={id => { setPlacing(id); setLibraryOpen(false); setEditPoint(null); setHome(false); if (phone) openMapFull(); }} onFocus={focusLibrary} initialEdit={editPoint}/>}
     {confirmDelete && <ConfirmDialog title={`Supprimer « ${confirmDelete.snapshot.name || 'Sans nom'} » ?`} message="Ce parcours sera définitivement supprimé de votre compte. Cette action est irréversible." onConfirm={() => performDeleteSaved(confirmDelete)} onCancel={() => setConfirmDelete(null)}/>}
-    {showBeta && !home && !newRouteOpen && !libraryOpen && !placing && <ContactDialog icon={<Wrench size={22}/>} title="Le site est en cours de développement" text="HorizonsGPX évolue encore et certaines fonctions peuvent être imparfaites. Un problème, une idée d’amélioration ? Vos retours nous aident à progresser." link={feedbackLink} closeLabel="Continuer à tracer" onClose={() => { rememberBetaNotice(storage); setShowBeta(false); }}/>}
+    {showBeta && !home && !newRouteOpen && !libraryOpen && !placing && <BetaNotice closeLabel="Continuer à tracer" onClose={() => { rememberBetaNotice(storage); setShowBeta(false); }}/>}
     {reportOpen && <ContactDialog icon={<Bug size={22}/>} title="Signaler un problème technique" text="Quelque chose ne fonctionne pas ? Décrivez ce qui s’est passé : l’e-mail est prérempli avec la page et votre navigateur, que vous pouvez modifier avant l’envoi." link={problemLink()} closeLabel="Annuler" onClose={() => setReportOpen(false)}/>}
     {newRouteOpen && <NewRouteModal onClose={() => setNewRouteOpen(false)} onCreate={createRoute}/>}
     {accountOpen && <AccountPanel user={user} plan={plan} savedCount={savedRoutes.length} onClose={() => setAccountOpen(false)} onDelete={onDeleteAccount}/>}
