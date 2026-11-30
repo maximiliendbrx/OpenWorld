@@ -35,7 +35,7 @@ export default function AuthGate() {
   const [confirm, setConfirm] = useState('');
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [pendingEmail, setPendingEmail] = useState('');
-  const [welcome, setWelcome] = useState(false);
+  const [welcome, setWelcome] = useState<{ userId: string; name: string; email: string } | null>(null);
   const [landing, setLanding] = useState(() => !/#(connexion|inscription)/.test(window.location.hash));
   const [recovery, setRecovery] = useState(startedInRecovery);
   const [newPassword, setNewPassword] = useState('');
@@ -86,14 +86,14 @@ export default function AuthGate() {
         if (!accepted) { setMessage('Acceptez les conditions d’utilisation et la politique de confidentialité pour créer un compte.'); return; }
         const { data, error } = await supabase.auth.signUp({ email: address, password, options: { emailRedirectTo: window.location.href.split('#')[0], data: { first_name: firstName.trim(), last_name: lastName.trim() } } });
         if (error) setMessage(error.message.toLowerCase().includes('registered') ? 'Un compte existe déjà avec cette adresse. Connectez-vous.' : error.message.toLowerCase().includes('password') ? 'Ce mot de passe est trop faible ou a déjà été compromis. Choisissez-en un autre.' : 'Création du compte impossible. Vérifiez l’adresse et le mot de passe.');
-        else if (data.session) { setPassword(''); setConfirm(''); setWelcome(true); }
+        else if (data.session) { setPassword(''); setConfirm(''); if (data.user) setWelcome({ userId: data.user.id, name: `${firstName.trim()} ${lastName.trim()}`, email: address }); }
         else if (data.user && data.user.identities?.length === 0) setMessage('Un compte existe déjà avec cette adresse. Connectez-vous.');
         else {
           // Connexion directe si la confirmation par e-mail est désactivée côté Supabase.
           const { error: signInError } = await supabase.auth.signInWithPassword({ email: address, password });
           if (signInError) { setPassword(''); setConfirm(''); setMessage(''); setPendingEmail(address); }
           else { setPassword(''); setConfirm(''); }
-          setWelcome(true);
+          if (data.user) setWelcome({ userId: data.user.id, name: `${firstName.trim()} ${lastName.trim()}`, email: address });
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: address, password });
@@ -158,7 +158,7 @@ export default function AuthGate() {
     finally { setResolving(false); }
   };
 
-  const welcomeNotice = welcome && <BetaNotice closeLabel="Continuer" onClose={() => setWelcome(false)}/>;
+  const welcomeNotice = welcome && <BetaNotice sender={welcome} signupUserId={welcome.userId} closeLabel="Continuer" onClose={() => setWelcome(null)}/>;
 
   if (recovery) return <div className="auth-screen"><main className="auth-card"><div className="auth-brand"><img src="./brand/logo-complet.svg" alt="HorizonsGPX"/></div><h1>Nouveau mot de passe</h1>{session === undefined ? <p>Vérification du lien…</p> : !session ? <><p className="auth-error" role="alert">Ce lien est invalide ou a expiré. Demandez un nouveau lien depuis l’écran de connexion.</p><button type="button" onClick={() => { window.history.replaceState(null, '', window.location.pathname); setRecovery(false); setMode('reset'); }}>Demander un nouveau lien</button></> : <><p>Choisissez le nouveau mot de passe de votre compte.</p><form onSubmit={changePassword}><label htmlFor="new-password">Nouveau mot de passe</label><div className="password-field"><input id="new-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} required value={newPassword} onChange={e => setNewPassword(e.target.value)}/><button type="button" className="password-toggle" aria-pressed={showPassword} onClick={() => setShowPassword(visible => !visible)}>{showPassword ? 'Masquer' : 'Afficher'}</button></div><label htmlFor="new-confirm">Confirmer le nouveau mot de passe</label><input id="new-confirm" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} required value={newConfirm} onChange={e => setNewConfirm(e.target.value)}/>{newConfirm && newPassword !== newConfirm && <small className="auth-error">Les mots de passe ne correspondent pas.</small>}{message && <p className="auth-error" role="alert">{message}</p>}<button type="submit" disabled={loading}>{loading ? 'Veuillez patienter…' : 'Enregistrer le mot de passe'}</button></form><button type="button" className="auth-secondary" onClick={() => void cancelRecovery()}>Annuler</button></>}</main></div>;
   if (session === undefined || (session && bootLoading && !ready)) return <div className="auth-screen"><main className="auth-card"><div className="auth-brand"><img src="./brand/logo-complet.svg" alt="HorizonsGPX"/></div><p>Ouverture de votre espace…</p></main></div>;
