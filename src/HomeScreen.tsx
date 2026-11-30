@@ -3,7 +3,7 @@ import type { Collection } from './library';
 import { ActivityIcon } from './NewRouteModal';
 import type { SavedRoute } from './storage';
 import type { Activity } from './routing';
-import { FREE_SAVED_LIMIT, type Plan } from './plan';
+import { FREE_SAVED_LIMIT, SUBSCRIPTIONS_ENABLED, type Plan } from './plan';
 
 export type DraftInfo = { name: string; activity: Activity; points: number };
 const label = (activity: Activity) => activity === 'road' ? 'Route' : activity === 'gravel' ? 'Gravel' : 'VTT';
@@ -27,7 +27,7 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
       </section>
       {draft && <section className="home-draft"><div><span className="home-chip">Brouillon en cours</span><strong>{draft.name || 'Sans nom'}</strong><small><ActivityIcon activity={draft.activity} size={14}/> {label(draft.activity)} · {draft.points} point{draft.points > 1 ? 's' : ''}</small></div><button className="home-resume" onClick={onResume}><Pencil size={15}/> Reprendre <ArrowRight size={15}/></button></section>}
       <section className="home-routes" aria-label="Mes parcours">
-        <div className="home-routes-head"><h2><FolderOpen size={18}/> Mes parcours</h2><span>{plan === 'pro' ? `${routes.length} enregistré${routes.length > 1 ? 's' : ''}` : `${routes.length}/${FREE_SAVED_LIMIT} enregistrés`}</span></div>
+        <div className="home-routes-head"><h2><FolderOpen size={18}/> Mes parcours</h2><span>{!SUBSCRIPTIONS_ENABLED || plan === 'pro' ? `${routes.length} enregistré${routes.length > 1 ? 's' : ''}` : `${routes.length}/${FREE_SAVED_LIMIT} enregistrés`}</span></div>
         {routes.length === 0 ? <p className="home-empty">Aucun parcours enregistré pour le moment. Vos tracés enregistrés apparaîtront ici.</p> : <ul className="home-grid">{routes.map(entry => { const { km, up } = stats(entry); return <li key={entry.id}>
           <button className="home-card" onClick={() => onOpen(entry)}>
             <span className="home-card-top"><span className="home-activity"><ActivityIcon activity={entry.snapshot.activity} size={15}/> {label(entry.snapshot.activity)}</span><ArrowRight size={16}/></span>

@@ -41,7 +41,7 @@
 
 <nav class="toc" aria-label="Sommaire">
   <a href="#mentions">Mentions légales</a>
-  <a href="#cgu">Conditions d'utilisation et de vente</a>
+  <a href="#cgu">Conditions d'utilisation<span data-if="proOuvert"> et de vente</span></a>
   <a href="#confidentialite">Confidentialité (RGPD)</a>
   <a href="#cookies">Cookies et stockage local</a>
   <a href="#credits">Crédits et licences</a>
@@ -70,23 +70,25 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 <p>Pour toute question, réclamation ou demande relative au Site : <span data-f="email"></span>.</p>
 
 <!-- ===================== CGU / CGV ===================== -->
-<h2 id="cgu">2. Conditions générales d'utilisation et de vente <a id="cgv"></a></h2>
+<h2 id="cgu">2. Conditions générales d'utilisation<span data-if="proOuvert"> et de vente</span> <a id="cgv"></a></h2>
 <h3>Article 1 — Objet</h3>
 <p>Les présentes conditions régissent l'utilisation du Site et des services HorizonsGPX : création et modification d'itinéraires cyclistes (route, gravel, VTT), import et export de fichiers GPX, sauvegarde de parcours dans un compte personnel. L'utilisation du Site implique l'acceptation sans réserve des présentes conditions.</p>
 <h3>Article 2 — Compte utilisateur</h3>
 <p>La création d'un compte nécessite une adresse e-mail valide, un prénom, un nom et un mot de passe. Le service est réservé aux personnes âgées d'au moins 15 ans ; en deçà, l'autorisation d'un titulaire de l'autorité parentale est nécessaire. Vous êtes responsable de la confidentialité de votre mot de passe et de l'activité de votre compte. Un compte par personne. Vous pouvez supprimer votre compte à tout moment depuis « Mon espace ».</p>
-<h3>Article 3 — Offres</h3>
-<ul>
+<h3>Article 3 — <span data-if="proOuvert">Offres</span><span data-if-not="proOuvert">Gratuité du service</span></h3>
+<p data-if-not="proOuvert">Le service est actuellement <b>entièrement gratuit</b> et sans abonnement : création et export d'itinéraires, import GPX et sauvegarde de vos parcours dans votre compte. Si une offre payante était proposée à l'avenir, les présentes conditions seraient mises à jour au préalable.</p>
+<ul data-if="proOuvert">
 <li><b>Offre Gratuite</b> : création et export d'itinéraires, import GPX, enregistrement de 3 parcours maximum dans le compte.</li>
 <li><b>Offre Pro</b> : enregistrement d'un nombre illimité de parcours dans le compte.</li>
 </ul>
-<p data-if-not="proOuvert"><b>L'abonnement Pro n'est pas encore ouvert à la souscription.</b> Les articles 4 à 6 ci-dessous s'appliqueront à compter de son ouverture.</p>
+<div data-if="proOuvert">
 <h3>Article 4 — Prix, paiement et durée de l'abonnement Pro</h3>
 <p>Prix de l'offre Pro : <span data-f="prixMensuel"></span><span data-if="prixAnnuel"> ou <span data-f="prixAnnuel"></span></span>, toutes taxes comprises. Le paiement est traité par Stripe Payments Europe Ltd ; HorizonsGPX n'a jamais accès à vos données de carte bancaire. L'abonnement est souscrit pour la période choisie et se renouvelle tacitement à son terme pour une durée identique, au prix en vigueur. Toute évolution de prix vous est notifiée à l'avance et ne s'applique qu'au renouvellement suivant. Chaque paiement donne lieu à une facture accessible par e-mail.</p>
 <h3>Article 5 — Résiliation</h3>
 <p>Vous pouvez résilier votre abonnement à tout moment ; la résiliation prend effet à la fin de la période déjà payée, sans remboursement prorata temporis sauf disposition légale contraire. À l'issue de l'abonnement, votre compte repasse à l'offre Gratuite : vos parcours restent consultables et exportables, mais vous ne pouvez plus en enregistrer de nouveaux au-delà de la limite de l'offre Gratuite tant que vous ne les avez pas supprimés.</p>
 <h3>Article 6 — Droit de rétractation (consommateurs)</h3>
 <p>Conformément à l'article L221-18 du Code de la consommation, vous disposez d'un délai de <b>14 jours</b> à compter de la souscription pour vous rétracter, sans avoir à justifier de motif, en écrivant à <span data-f="email"></span> (une simple déclaration non ambiguë suffit). Si vous avez demandé que l'abonnement commence avant la fin de ce délai, vous réglerez un montant proportionnel au service fourni jusqu'à la communication de votre rétractation (article L221-25). Le remboursement intervient au plus tard 14 jours après la réception de votre demande, par le même moyen de paiement.</p>
+</div>
 <h3>Article 7 — Nature des itinéraires et sécurité</h3>
 <p>Les itinéraires sont calculés automatiquement à partir de données OpenStreetMap et de services tiers. Ils sont fournis <b>à titre indicatif</b> et ne constituent ni un service de navigation, ni une garantie quant à l'accessibilité, au revêtement, à la sécurité, à la praticabilité, à la légalité de l'accès (propriété privée, fermetures, interdictions saisonnières) ou à l'absence de circulation motorisée. L'option « Éviter les routes rapides » réduit mais n'élimine pas l'usage de ces axes. Il vous appartient de vérifier l'itinéraire avant de partir, d'adapter votre pratique à votre niveau et aux conditions du jour, de respecter le Code de la route et la réglementation locale, et de porter les équipements de sécurité adaptés. La pratique du vélo comporte des risques.</p>
 <h3>Article 8 — Disponibilité du service</h3>
@@ -96,11 +98,11 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 <h3>Article 10 — Vos contenus</h3>
 <p>Les parcours que vous créez ou importez restent votre propriété. Vous accordez à l'éditeur une licence limitée, non exclusive, strictement nécessaire à leur stockage, à leur synchronisation et à leur affichage pour vous. Vous garantissez détenir les droits sur les fichiers que vous importez. Aucun contenu n'est publié ni partagé avec d'autres utilisateurs.</p>
 <h3>Article 11 — Usages interdits et suspension</h3>
-<p>Il est interdit de perturber le fonctionnement du Site, de contourner les limites des offres, d'extraire massivement des données ou d'utiliser le service de façon automatisée abusive (les services de calcul et de cartographie tiers ont leurs propres limites d'usage). En cas de manquement, l'éditeur peut suspendre ou supprimer le compte concerné, après information lorsque cela est possible.</p>
+<p>Il est interdit de perturber le fonctionnement du Site, de contourner les limites du service, d'extraire massivement des données ou d'utiliser le service de façon automatisée abusive (les services de calcul et de cartographie tiers ont leurs propres limites d'usage). En cas de manquement, l'éditeur peut suspendre ou supprimer le compte concerné, après information lorsque cela est possible.</p>
 <h3>Article 12 — Données personnelles</h3>
 <p>Le traitement de vos données personnelles est décrit dans la <a href="#confidentialite">politique de confidentialité</a>.</p>
 <h3>Article 13 — Modification des conditions</h3>
-<p>L'éditeur peut modifier les présentes conditions ; la version applicable est celle en ligne à la date de votre utilisation. Pour les abonnés, toute modification substantielle est notifiée par e-mail et ne s'applique qu'à compter du renouvellement suivant, avec faculté de résilier.</p>
+<p>L'éditeur peut modifier les présentes conditions ; la version applicable est celle en ligne à la date de votre utilisation.<span data-if="proOuvert"> Pour les abonnés, toute modification substantielle est notifiée par e-mail et ne s'applique qu'à compter du renouvellement suivant, avec faculté de résilier.</span></p>
 <h3>Article 14 — Médiation et droit applicable</h3>
 <p>Les présentes conditions sont soumises au droit français. En cas de litige, vous pouvez d'abord écrire à <span data-f="email"></span>. <span data-mediateur>Si le litige persiste et que vous êtes consommateur, vous pouvez recourir gratuitement au médiateur de la consommation : <span data-f="mediateurNom"></span>, <span data-f="mediateurAdresse"></span>, <a data-href="mediateurSite" rel="noopener noreferrer"><span data-f="mediateurSite"></span></a>. </span>À défaut de résolution amiable, les tribunaux français sont compétents, sous réserve des règles protectrices applicables aux consommateurs.</p>
 
@@ -114,7 +116,7 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 <tr><th>Données</th><th>Finalité</th><th>Base légale</th></tr>
 <tr><td>Prénom, nom, adresse e-mail, mot de passe (stocké chiffré, jamais lisible)</td><td>Création et gestion du compte, connexion, envoi des e-mails de confirmation et de réinitialisation</td><td>Exécution du contrat</td></tr>
 <tr><td>Parcours : points, tracés, étapes, réglages, brouillon, fichiers GPX importés</td><td>Calcul, sauvegarde et synchronisation de vos parcours</td><td>Exécution du contrat</td></tr>
-<tr><td>Offre souscrite, statut et dates d'abonnement, identifiant client Stripe</td><td>Gestion de l'offre Pro, facturation</td><td>Exécution du contrat ; obligation légale (comptabilité)</td></tr>
+<tr data-if="proOuvert"><td>Offre souscrite, statut et dates d'abonnement, identifiant client Stripe</td><td>Gestion de l'offre Pro, facturation</td><td>Exécution du contrat ; obligation légale (comptabilité)</td></tr>
 <tr><td>Données techniques (adresse IP, journaux de connexion)</td><td>Sécurité, prévention des abus, bon fonctionnement</td><td>Intérêt légitime</td></tr>
 <tr><td>Échanges avec le support</td><td>Répondre à vos demandes</td><td>Intérêt légitime / exécution du contrat</td></tr>
 </table>
@@ -122,13 +124,13 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 <h3>Destinataires et sous-traitants</h3>
 <table>
 <tr><th>Service</th><th>Rôle</th><th>Données concernées</th></tr>
-<tr><td>Supabase (base de données et authentification, région UE — Irlande)</td><td>Hébergement des comptes et des parcours</td><td>Compte, parcours, abonnement</td></tr>
+<tr><td>Supabase (base de données et authentification, région UE — Irlande)</td><td>Hébergement des comptes et des parcours</td><td>Compte, parcours<span data-if="proOuvert">, abonnement</span></td></tr>
 <tr><td>GitHub Pages</td><td>Hébergement du Site</td><td>Adresse IP, données techniques de connexion</td></tr>
 <tr><td>BRouter (brouter.de)</td><td>Calcul des itinéraires</td><td>Coordonnées des points de votre tracé</td></tr>
 <tr><td>Open-Meteo</td><td>Altitudes pour estimer le dénivelé (si BRouter ne les fournit pas)</td><td>Coordonnées échantillonnées du tracé</td></tr>
 <tr><td>Nominatim / OpenStreetMap</td><td>Recherche d'adresses et tuiles de carte</td><td>Adresses saisies, zone affichée, adresse IP</td></tr>
 <tr><td>Google Fonts</td><td>Polices de caractères du Site</td><td>Adresse IP</td></tr>
-<tr><td>Stripe Payments Europe Ltd (à l'ouverture de l'offre Pro)</td><td>Paiement des abonnements</td><td>E-mail, données de paiement saisies chez Stripe</td></tr>
+<tr data-if="proOuvert"><td>Stripe Payments Europe Ltd (à l'ouverture de l'offre Pro)</td><td>Paiement des abonnements</td><td>E-mail, données de paiement saisies chez Stripe</td></tr>
 <tr><td>Google Maps (uniquement si vous cliquez sur Street View)</td><td>Affichage de la vue</td><td>Coordonnées du point choisi ; vous quittez alors le Site</td></tr>
 </table>
 <h3>Transferts hors de l'Union européenne</h3>
@@ -172,6 +174,8 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
   if (!L.mediateurNom && !L.proOuvert) document.querySelectorAll('[data-mediateur]').forEach(function (el) { el.remove(); });
   document.querySelectorAll('[data-if]').forEach(function (el) { if (!L[el.dataset.if]) el.remove(); });
   document.querySelectorAll('[data-if-not]').forEach(function (el) { if (L[el.dataset.ifNot]) el.remove(); });
+  var article = 0;
+  document.querySelectorAll('h3').forEach(function (el) { if (/^Article \d+/.test(el.textContent)) { article += 1; el.firstChild.nodeValue = el.firstChild.nodeValue.replace(/^Article \d+/, 'Article ' + article); } });
   document.querySelectorAll('[data-f]').forEach(function (el) {
     var key = el.dataset.f, value = L[key];
     if (value) { el.textContent = value; return; }

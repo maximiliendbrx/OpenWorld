@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import LegalLinks from './LegalLinks';
 import { supabase } from './supabase';
-import { FREE_SAVED_LIMIT, type Plan } from './plan';
+import { FREE_SAVED_LIMIT, SUBSCRIPTIONS_ENABLED, type Plan } from './plan';
 
 export type AccountUser = { email: string; name: string; createdAt?: string };
 
@@ -33,7 +33,7 @@ export default function AccountPanel({ user, plan, savedCount, onClose, onDelete
       <div><dt>Nom</dt><dd>{user.name || '—'}</dd></div>
       <div><dt>Adresse e-mail</dt><dd>{user.email}</dd></div>
       {since && <div><dt>Membre depuis</dt><dd>{since}</dd></div>}
-      <div><dt>Offre</dt><dd>{plan === 'pro' ? 'Pro — parcours illimités' : `Gratuite — ${savedCount}/${FREE_SAVED_LIMIT} parcours enregistrés`}</dd></div>
+      {SUBSCRIPTIONS_ENABLED ? <div><dt>Offre</dt><dd>{plan === 'pro' ? 'Pro — parcours illimités' : `Gratuite — ${savedCount}/${FREE_SAVED_LIMIT} parcours enregistrés`}</dd></div> : <div><dt>Parcours enregistrés</dt><dd>{savedCount}</dd></div>}
     </dl>
     <h3>Changer le mot de passe</h3>
     <form onSubmit={changePassword}>

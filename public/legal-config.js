@@ -34,5 +34,5 @@ window.LEGAL = {
   hebergeurSite: "https://www.cloudflare.com",
 
   // --- Date de dernière mise à jour des textes ---
-  miseAJour: "19 novembre 2026"
+  miseAJour: "30 novembre 2026"
 };

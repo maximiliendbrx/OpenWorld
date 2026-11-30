@@ -1,14 +1,20 @@
 import { supabase } from './supabase';
 
 export type Plan = 'free' | 'pro';
+/**
+ * Interrupteur des abonnements. `false` : le service est entièrement gratuit, sans limite ni mention d'offre Pro.
+ * Pour les réactiver : passer à `true`, réactiver le trigger SQL (supabase/free-service.sql) et `proOuvert` dans legal-config.js.
+ */
+export const SUBSCRIPTIONS_ENABLED: boolean = false;
 /** Nombre de parcours enregistrés autorisés au plan gratuit (aussi appliqué côté serveur par un trigger SQL). */
 export const FREE_SAVED_LIMIT = 3;
 
-export function canSaveMore(plan: Plan, savedCount: number, isNew: boolean): boolean {
-  return plan === 'pro' || !isNew || savedCount < FREE_SAVED_LIMIT;
+export function canSaveMore(plan: Plan, savedCount: number, isNew: boolean, subscriptions: boolean = SUBSCRIPTIONS_ENABLED): boolean {
+  return !subscriptions || plan === 'pro' || !isNew || savedCount < FREE_SAVED_LIMIT;
 }
 
 export async function loadPlan(userId: string): Promise<Plan> {
+  if (!SUBSCRIPTIONS_ENABLED) return 'free';
   try {
     const { data, error } = await supabase.from('openworld_subscriptions').select('plan,status,current_period_end').eq('user_id', userId).maybeSingle();
     if (error || !data) return 'free';
