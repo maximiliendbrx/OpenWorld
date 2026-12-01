@@ -16,6 +16,8 @@ create index if not exists openworld_messages_user_idx on public.openworld_messa
 create index if not exists openworld_messages_date_idx on public.openworld_messages (created_at desc);
 alter table public.openworld_messages enable row level security;
 revoke all on public.openworld_messages from public, anon, authenticated;
+-- La fonction d'envoi (rôle service_role) retrouve un message par son id et le marque comme envoyé ; rien d'autre.
+grant select (id), update (emailed) on public.openworld_messages to service_role;
 
 -- Enregistre un message en appliquant les limites : 5 par heure et par compte, 40 par jour pour tout le site
 -- (pour ne pas épuiser le quota d'e-mails, partagé avec les e-mails d'inscription).
