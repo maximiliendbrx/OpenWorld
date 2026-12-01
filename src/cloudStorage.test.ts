@@ -80,6 +80,81 @@ describe('synchronisation privée', () => {
     expect(backend.rows.get('draft')?.revision).toBe(2);
     store.dispose();
   });
+  /** La base applique l’écriture, mais la page est rechargée avant d’en recevoir la réponse. */
+  async function reloadDuringSend(laterEdit?: string) {
+    const local = memoryStorage(), backend = new MemoryBackend();
+    backend.rows.set('draft', { payload: sample, revision: 1 });
+    const update = backend.update.bind(backend);
+    backend.update = async (...args) => { await update(...args); return new Promise<number>(() => {}); };
+    const store = new CloudStorage(local, backend, 'user-1', () => {});
+    await store.initialize();
+    store.setItem(DRAFT_KEY, JSON.stringify({ ...sample, name: 'Envoyé' }));
+    void store.flush();
+    if (laterEdit) store.setItem(DRAFT_KEY, JSON.stringify({ ...sample, name: laterEdit }));
+    store.dispose();
+    backend.update = update;
+    return { local, backend };
+  }
+  it('ne signale pas de conflit après un rechargement pendant un envoi', async () => {
+    const { local, backend } = await reloadDuringSend(), states: SyncStatus[] = [];
+    const store = new CloudStorage(local, backend, 'user-1', status => states.push(status));
+    await store.initialize();
+    expect(states).toEqual(['synced']);
+    expect(backend.rows.get('draft')?.revision).toBe(2);
+    store.setItem(DRAFT_KEY, JSON.stringify({ ...sample, name: 'Suite' }));
+    expect(await store.flush()).toBe(true);
+    expect(backend.rows.get('draft')?.revision).toBe(3);
+    store.dispose();
+  });
+  it('envoie la modification faite pendant un envoi interrompu', async () => {
+    const { local, backend } = await reloadDuringSend('Dernier'), states: SyncStatus[] = [];
+    const store = new CloudStorage(local, backend, 'user-1', status => states.push(status));
+    await store.initialize();
+    expect(await store.flush()).toBe(true);
+    expect(states).not.toContain('conflict');
+    expect((backend.rows.get('draft')?.payload as Snapshot).name).toBe('Dernier');
+    expect(backend.rows.get('draft')?.revision).toBe(3);
+    store.dispose();
+  });
+  it('reprend après une réponse perdue sans recharger la page', async () => {
+    const backend = new MemoryBackend(), states: SyncStatus[] = [];
+    backend.rows.set('draft', { payload: sample, revision: 1 });
+    const update = backend.update.bind(backend);
+    let first = true;
+    backend.update = async (...args) => { const revision = await update(...args); if (first) { first = false; throw new Error('réseau coupé'); } return revision; };
+    const store = new CloudStorage(memoryStorage(), backend, 'user-1', status => states.push(status));
+    await store.initialize();
+    store.setItem(DRAFT_KEY, JSON.stringify({ ...sample, name: 'Envoyé' }));
+    expect(await store.flush()).toBe(false);
+    store.setItem(DRAFT_KEY, JSON.stringify({ ...sample, name: 'Dernier' }));
+    expect(await store.flush()).toBe(true);
+    expect(states).not.toContain('conflict');
+    expect((backend.rows.get('draft')?.payload as Snapshot).name).toBe('Dernier');
+    store.dispose();
+  });
+  it('considère comme à jour une copie locale identique à celle du compte', async () => {
+    const local = memoryStorage(), backend = new MemoryBackend(), states: SyncStatus[] = [];
+    // État laissé par l’ancienne version : modification en attente, déjà présente en ligne, champs réordonnés par la base.
+    local.setItem(`openworld.account.user-1.${DRAFT_KEY}`, JSON.stringify(sample));
+    local.setItem('openworld.account.user-1.sync.draft', JSON.stringify({ revision: 429, dirty: true }));
+    backend.rows.set('draft', { payload: Object.fromEntries(Object.entries(sample).reverse()), revision: 430 });
+    const store = new CloudStorage(local, backend, 'user-1', status => states.push(status));
+    await store.initialize();
+    expect(states).toEqual(['synced']);
+    expect(JSON.parse(local.getItem('openworld.account.user-1.sync.draft')!)).toEqual({ revision: 430, dirty: false });
+    store.dispose();
+  });
+  it('garde le conflit si un autre appareil a modifié le compte après un envoi interrompu', async () => {
+    const { local, backend } = await reloadDuringSend('Dernier'), states: SyncStatus[] = [];
+    backend.rows.set('draft', { payload: { ...sample, name: 'Autre appareil' }, revision: 3 });
+    const store = new CloudStorage(local, backend, 'user-1', status => states.push(status));
+    await store.initialize();
+    expect(states).toEqual(['conflict']);
+    expect(await store.flush()).toBe(false);
+    expect((backend.rows.get('draft')?.payload as Snapshot).name).toBe('Autre appareil');
+    expect(JSON.parse(store.getItem(DRAFT_KEY)!).name).toBe('Dernier');
+    store.dispose();
+  });
   it('n’efface pas une modification effectuée pendant un envoi', async () => {
     const local = memoryStorage(), backend = new MemoryBackend();
     backend.rows.set('draft', { payload: sample, revision: 1 });

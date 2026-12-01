@@ -3,7 +3,9 @@ import { LIBRARY_KEY, isLibrary } from './library';
 
 type DocumentKey = 'draft' | 'saved' | 'library';
 type RemoteRow = { document_key: DocumentKey; payload: unknown; revision: number };
-type SyncMeta = { revision: number | null; dirty: boolean };
+/** `sent` : empreintes des envois partis depuis la révision connue et restés sans réponse. */
+type SyncMeta = { revision: number | null; dirty: boolean; sent?: string[] };
+const SENT_LIMIT = 10;
 export type SyncStatus = 'synced' | 'saving' | 'offline' | 'conflict';
 export interface CloudBackend {
   read(): Promise<RemoteRow[]>;
@@ -17,6 +19,17 @@ function validPayload(key: DocumentKey, value: unknown): boolean {
   if (key === 'draft') return value === null || isSnapshot(value);
   if (key === 'library') return isLibrary(value);
   return Array.isArray(value) && value.length <= 1000 && value.every((entry: SavedRoute) => entry && typeof entry.id === 'string' && typeof entry.updatedAt === 'string' && isSnapshot(entry.snapshot));
+}
+
+/** Empreinte d’un document, indépendante de l’ordre des champs (la base les réordonne). */
+function fingerprint(value: unknown): string {
+  const text = JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item);
+  let first = 0x811c9dc5, second = 0x01000193;
+  for (let index = 0; index < text.length; index++) {
+    first = Math.imul(first ^ text.charCodeAt(index), 0x01000193);
+    second = Math.imul(second ^ text.charCodeAt(index), 0x5bd1e995);
+  }
+  return `${text.length}.${(first >>> 0).toString(36)}.${(second >>> 0).toString(36)}`;
 }
 
 /** Local durable cache and revision-checked cloud writes for one authenticated user. */
@@ -41,10 +54,23 @@ export class CloudStorage implements Storage {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') throw new Error('État de synchronisation illisible.');
     const meta = value as SyncMeta;
-    if ((meta.revision !== null && (!Number.isSafeInteger(meta.revision) || meta.revision < 1)) || typeof meta.dirty !== 'boolean') throw new Error('État de synchronisation invalide.');
+    if ((meta.revision !== null && (!Number.isSafeInteger(meta.revision) || meta.revision < 1)) || typeof meta.dirty !== 'boolean' || (meta.sent !== undefined && !Array.isArray(meta.sent))) throw new Error('État de synchronisation invalide.');
     return meta;
   }
   private writeMeta(key: DocumentKey, meta: SyncMeta) { this.local.setItem(this.metaKey(key), JSON.stringify(meta)); }
+  private payloadFrom(key: DocumentKey, raw: string | null): unknown { return raw === null ? (key === 'saved' || key === 'library' ? [] : null) : JSON.parse(raw); }
+  /**
+   * Une version en ligne plus récente n’est pas un conflit si elle vient de cet appareil (la réponse de l’envoi
+   * s’est perdue : page rechargée ou réseau coupé) ou si elle est identique à la copie locale.
+   */
+  private adoptRemote(key: DocumentKey, meta: SyncMeta, row: RemoteRow | undefined): boolean {
+    if (!row || row.revision === meta.revision) return false;
+    const remote = fingerprint(row.payload);
+    const same = remote === fingerprint(this.payloadFrom(key, this.getItem(keys[key])));
+    if (!same && !meta.sent?.includes(remote)) return false;
+    this.writeMeta(key, { revision: row.revision, dirty: !same });
+    return true;
+  }
   setItem(key: string, value: string) {
     const document = documentFor(key);
     if (!document) { this.local.setItem(this.prefix + key, value); return; }
@@ -80,7 +106,7 @@ export class CloudStorage implements Storage {
     for (const key of documents) {
       const row = rows.find(item => item.document_key === key);
       const meta = this.readMeta(key);
-      if (meta.dirty && meta.revision !== (row?.revision ?? null)) { this.conflict = true; continue; }
+      if (meta.dirty && meta.revision !== (row?.revision ?? null)) { if (!this.adoptRemote(key, meta, row)) this.conflict = true; continue; }
       if (!meta.dirty) {
         if (row?.payload == null) this.local.removeItem(this.prefix + keys[key]);
         else this.local.setItem(this.prefix + keys[key], JSON.stringify(row.payload));
@@ -126,11 +152,20 @@ export class CloudStorage implements Storage {
         while (!this.disposed && this.readMeta(key).dirty) {
           this.onStatus('saving');
           const meta = this.readMeta(key), raw = this.getItem(keys[key]);
-          const payload: unknown = raw === null ? (key === 'saved' || key === 'library' ? [] : null) : JSON.parse(raw);
+          const payload = this.payloadFrom(key, raw);
           if (!validPayload(key, payload)) throw new Error('Sauvegarde locale invalide.');
+          // Notée avant l’envoi : elle permet de reconnaître notre écriture si la réponse n’arrive jamais.
+          const mark = fingerprint(payload);
+          this.writeMeta(key, { ...meta, sent: [...(meta.sent ?? []).filter(item => item !== mark), mark].slice(-SENT_LIMIT) });
           const revision = meta.revision === null ? await this.backend.insert(key, payload) : await this.backend.update(key, payload, meta.revision);
           if (this.disposed) return false;
-          if (revision === null) { this.conflict = true; this.onStatus('conflict'); return false; }
+          if (revision === null) {
+            const rows = await this.backend.read();
+            if (this.disposed) return false;
+            this.validateRows(rows);
+            if (this.adoptRemote(key, this.readMeta(key), rows.find(item => item.document_key === key))) continue;
+            this.conflict = true; this.onStatus('conflict'); return false;
+          }
           // A later local edit must remain pending while taking the new remote revision.
           this.writeMeta(key, { revision, dirty: this.getItem(keys[key]) !== raw });
         }
