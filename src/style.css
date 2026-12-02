@@ -151,3 +151,7 @@ nav .nav-link{white-space:nowrap}
 .map-edit-controls .finish-loop{border-radius:0}
 .map-edit-controls .return-mode[aria-pressed=true],.map-edit-controls .return-mode[aria-pressed=true]:hover:not(:disabled){background:#ea580c;color:#fff}
 @media(max-width:760px){.map-edit-controls{gap:2px;flex-wrap:wrap;max-width:calc(100% - 58px)}.map-edit-controls .finish-loop,.map-edit-controls .return-mode{padding:0 7px;font-size:10px}}
+.update-banner{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3000;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 20px);padding:8px 8px 8px 16px;background:#243d34;color:#fff;border-radius:10px;box-shadow:0 8px 28px #14241d55;font-size:13px}
+.update-banner button{display:flex;align-items:center;justify-content:center;gap:6px;flex:none;height:34px;border:0;border-radius:6px;font-size:12px;font-weight:600}
+.update-banner .update-reload{padding:0 12px;background:#fff;color:#243d34}
+.update-banner .update-later{width:30px;background:transparent;color:#fff}
