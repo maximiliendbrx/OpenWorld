@@ -1,5 +1,5 @@
 import { describe, afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { calculateRoute, clearRouteCache, resetRoutingPace, routeKey, continuousSegments, createGpx, majorRoadDistance, routingTuning, type Point, returnSegments } from './routing';
+import { calculateRoute, clearRouteCache, resetRoutingPace, routeKey, continuousSegments, createGpx, majorRoadDistance, routingTuning, type Point, routeSections } from './routing';
 import { compactRoute } from './compact';
 import { readDraft, writeDraft, type Snapshot } from './storage';
 beforeEach(() => { clearRouteCache(); routingTuning.retryBaseMs = 0; routingTuning.rateLimitBaseMs = 0; routingTuning.minGapMs = 0; resetRoutingPace(); });
@@ -307,15 +307,20 @@ it('ralentit et patiente quand le service public refuse les rafales (403 « retr
   expect(n).toBe(4);
 });
 
-describe('portions du mode retour', () => {
+describe('découpage aller et retour', () => {
   const point = (id: string, isReturn?: boolean) => ({ id, lat: 45, lng: 6, ...(isReturn ? { isReturn } : {}) });
   const legs: [number, number][][] = [[[45, 6], [45, 6.1]], [[45, 6.1], [45, 6.2]], [[45, 6.2], [45, 6.3]], [], [[45, 6.4], [45, 6.5]]];
-  it('ne retient que les portions qui arrivent à un point du retour', () => {
+  it('sépare l’aller des portions qui arrivent à un point du retour, et coupe entre deux étapes', () => {
     const points = [point('a'), point('b'), point('c', true), point('d', true), point('e'), point('f', true)];
-    expect(returnSegments(points, { coordinates: [], legs, distance: 0 })).toEqual([[[45, 6.1], [45, 6.2], [45, 6.3]], [[45, 6.4], [45, 6.5]]]);
+    expect(routeSections(points, { coordinates: [], legs, distance: 0 })).toEqual([
+      { back: false, line: [[45, 6], [45, 6.1]] },
+      { back: true, line: [[45, 6.1], [45, 6.2], [45, 6.3]] },
+      { back: true, line: [[45, 6.4], [45, 6.5]] },
+    ]);
   });
-  it('ne colore rien sur un parcours tracé sans le mode retour', () => {
+  it('ne marque aucun retour sur un parcours tracé sans le mode, et ne modifie pas le parcours', () => {
     const points = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => point(id));
-    expect(returnSegments(points, { coordinates: [], legs, distance: 0 })).toEqual([]);
+    expect(routeSections(points, { coordinates: [], legs, distance: 0 }).map(section => [section.back, section.line.length])).toEqual([[false, 4], [false, 2]]);
+    expect(legs[0]).toHaveLength(2);
   });
 });

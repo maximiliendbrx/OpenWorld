@@ -18,16 +18,19 @@ export function continuousSegments(route: Route): [number, number][][] {
   });
   return groups.filter(group => group.length >= 2);
 }
-/** Portions tracées en mode retour, regroupées en lignes continues. `route.legs[i]` relie `points[i]` à `points[i + 1]`. */
-export function returnSegments(points: Point[], route: Route): [number, number][][] {
-  const groups: [number, number][][] = [];
-  let current: [number, number][] = [];
+export type RouteSection = { back: boolean; line: [number, number][] };
+/** Découpe le parcours en lignes continues, aller (`back: false`) ou mode retour. `route.legs[i]` relie `points[i]` à `points[i + 1]`. */
+export function routeSections(points: Point[], route: Route): RouteSection[] {
+  const sections: RouteSection[] = [];
+  let joined = false;
   route.legs.forEach((leg, i) => {
-    if (leg.length && points[i + 1]?.isReturn) { for (const coordinate of current.length ? leg.slice(1) : leg) current.push(coordinate); }
-    else if (current.length) { groups.push(current); current = []; }
+    if (!leg.length) { joined = false; return; }
+    const back = Boolean(points[i + 1]?.isReturn), last = sections[sections.length - 1];
+    if (joined && last.back === back) { for (const coordinate of leg.slice(1)) last.line.push(coordinate); }
+    else sections.push({ back, line: leg.slice() });
+    joined = true;
   });
-  if (current.length) groups.push(current);
-  return groups;
+  return sections;
 }
 /** Reconstruit les coordonnées et altitudes continues à partir des portions (le premier point d'une portion répète le dernier de la précédente). */
 export function joinLegs(legs: [number, number][][], legElevations?: (number | null)[][]): { coordinates: [number, number][]; elevations: (number | null)[] } {
