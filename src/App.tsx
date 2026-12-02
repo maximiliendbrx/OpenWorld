@@ -8,14 +8,14 @@ import { importGpx } from './gpx';
 import { stageRange, stageAfterHistory, replaceStagePoints, pointLabel } from './stages';
 import AccountPanel, { type AccountUser } from './AccountPanel';
 import { FREE_SAVED_LIMIT, SUBSCRIPTIONS_ENABLED, canSaveMore, startCheckout, type Plan } from './plan';
-import { readDraft, readSaved, toggleFavorite, writeDraft, writeSaved, type CachedRoute, type SavedRoute, type Snapshot } from './storage';
+import { SAVED_KEY, readDraft, readSaved, toggleFavorite, writeDraft, writeSaved, type CachedRoute, type SavedRoute, type Snapshot } from './storage';
 import { createBackup, parseBackup, restoreBackup } from './backup';
 import type { SyncStatus } from './cloudStorage';
 import ElevationProfile from './ElevationProfile';
 import LatinBaseLayer from './LatinBaseLayer';
 import { visitedPoints, MAX_MANDATORY, type MandatoryPoint } from './kmz';
 import PointLibrary from './PointLibrary';
-import { DEFAULT_ICON, readLibrary, writeLibrary, MAX_COLLECTION_POINTS, type Collection, type LibraryPoint } from './library';
+import { DEFAULT_ICON, readLibrary, writeLibrary, MAX_COLLECTION_POINTS, type Collection, type LibraryPoint, LIBRARY_KEY } from './library';
 import NewRouteModal, { ActivityIcon } from './NewRouteModal';
 import HomeScreen from './HomeScreen';
 import RouteLines from './RouteLines';
@@ -25,7 +25,7 @@ import BetaNotice from './BetaNotice';
 import { betaNoticeSeen, rememberBetaNotice, shouldShowBetaNotice } from './feedback';
 import type { MessageKind } from './messages';
 import { locationSentence } from './geolocation';
-import { routeSignature, AUTOSAVE_DELAY_MS, AUTOSAVE_MIN_POINTS } from './autosave';
+import { routeSignature, AUTOSAVE_DELAY_MS, AUTOSAVE_MIN_POINTS, savedWithCurrent } from './autosave';
 const iconCache = new Map<string, L.DivIcon>();
 /** Taille des repères selon le zoom : plus petits en vue éloignée pour ne pas masquer le tracé. */
 const waypointSize = (zoom: number) => zoom >= 13 ? 30 : zoom >= 11 ? 24 : zoom >= 9 ? 18 : 13;
@@ -123,7 +123,7 @@ function ZoomButtons() {
   }, []);
   return <div className="zoom-buttons" ref={controls}><button aria-label="Zoom avant" onClick={() => map.zoomIn()}>+</button><button aria-label="Zoom arrière" onClick={() => map.zoomOut()}>−</button></div>;
 }
-export default function App({ storage, syncStatus, plan, user, onSignOut, onDeleteAccount }: { storage: Storage; syncStatus: SyncStatus; plan: Plan; user: AccountUser; onSignOut: () => void; onDeleteAccount: () => void }) {
+export default function App({ storage, syncStatus, plan, user, onSignOut, onDeleteAccount, externalChange = 0 }: { externalChange?: number; storage: Storage; syncStatus: SyncStatus; plan: Plan; user: AccountUser; onSignOut: () => void; onDeleteAccount: () => void }) {
   const [initialDraft] = useState(() => { try { return readDraft(storage); } catch { return null; } });
   const [allPoints, setPoints] = useState<Point[]>(initialDraft?.points ?? []);
   const [boundaries, setBoundaries] = useState<string[]>(initialDraft?.boundaries ?? []);
@@ -225,21 +225,43 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
   const savedRoutesRef = useRef(savedRoutes);
   savedRoutesRef.current = savedRoutes;
   const baselineSignature = useRef(routeSignature(snapshot));
+  /** Enregistre le parcours ouvert dans « Mes parcours ». Renvoie `false` s’il aurait dû l’être et n’a pas pu. */
+  const saveCurrent = (): boolean => {
+    const snap = latestSnapshot.current;
+    const list = savedRoutesRef.current;
+    const saved = savedWithCurrent(list, snap, routeSignature(snap) !== baselineSignature.current, () => crypto.randomUUID(), new Date().toISOString());
+    if (!saved) return true;
+    if (saved.isNew && !canSaveMore(plan, list.length, true)) { setAutoState('limit'); setSavedMessage(`Le plan gratuit permet ${FREE_SAVED_LIMIT} parcours enregistrés : ce tracé reste en brouillon. Passez Pro pour l’enregistrer automatiquement.`); return false; }
+    try {
+      writeSaved(storage, saved.list);
+      savedRoutesRef.current = saved.list; setSavedRoutes(saved.list);
+      latestSnapshot.current = { ...snap, savedId: saved.id }; writeDraft(storage, latestSnapshot.current);
+      if (saved.isNew) setSavedId(saved.id);
+      setAutoState('saved'); setAutoAt(new Date()); setSavedMessage('');
+      return true;
+    } catch { setAutoState('error'); return false; }
+  };
+  const saveRef = useRef(saveCurrent);
+  saveRef.current = saveCurrent;
+  /** Avant de passer à un autre parcours : on enregistre, et on ne demande confirmation que si c’est impossible. */
+  const leaveCurrent = () => {
+    const snap = latestSnapshot.current;
+    const unsavable = !snap.savedId && snap.points.length < AUTOSAVE_MIN_POINTS && Boolean(snap.mandatory?.length);
+    return (saveCurrent() && !unsavable) || window.confirm('Le parcours actuel ne peut pas être enregistré et sera remplacé. Continuer ?');
+  };
+  const goHome = () => { saveCurrent(); setHome(true); };
+  const refreshLists = () => { const saved = readSaved(storage); savedRoutesRef.current = saved; setSavedRoutes(saved); setLibrary(readLibrary(storage)); };
+  useEffect(() => { if (externalChange) refreshLists(); }, [externalChange]);
+  useEffect(() => {
+    // Un autre onglet du site a modifié les listes : on les relit pour ne pas les écraser.
+    const other = (event: StorageEvent) => { if (event.key?.endsWith(SAVED_KEY) || event.key?.endsWith(LIBRARY_KEY)) refreshLists(); };
+    window.addEventListener('storage', other);
+    return () => window.removeEventListener('storage', other);
+  }, [storage]);
   useEffect(() => {
     if (!allPoints.length) return;
     if (routeSignature(latestSnapshot.current) === baselineSignature.current) return;
-    const timer = window.setTimeout(() => {
-      const snap = latestSnapshot.current;
-      const list = savedRoutesRef.current;
-      const existing = snap.savedId ? list.find(route => route.id === snap.savedId) : undefined;
-      if (existing ? routeSignature(existing.snapshot) === routeSignature(snap) : snap.points.length < AUTOSAVE_MIN_POINTS) return;
-      const id = existing ? existing.id : crypto.randomUUID();
-      if (!existing && !canSaveMore(plan, list.length, true)) { setAutoState('limit'); setSavedMessage(`Le plan gratuit permet ${FREE_SAVED_LIMIT} parcours enregistrés : ce tracé reste en brouillon. Passez Pro pour l’enregistrer automatiquement.`); return; }
-      const entry: SavedRoute = { ...existing, id, updatedAt: new Date().toISOString(), snapshot: { ...snap, savedId: id } };
-      const next = [entry, ...list.filter(route => route.id !== id)];
-      try { writeSaved(storage, next); savedRoutesRef.current = next; setSavedRoutes(next); if (!existing) setSavedId(id); setAutoState('saved'); setAutoAt(new Date()); setSavedMessage(''); }
-      catch { setAutoState('error'); }
-    }, AUTOSAVE_DELAY_MS);
+    const timer = window.setTimeout(() => saveRef.current(), AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [name, activity, avoidFastRoads, allPoints, boundaries, mandatory, activeIds, result, savedId, plan]);
   useEffect(() => {
@@ -248,12 +270,14 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     catch { setStorageMessage('Brouillon non enregistré : stockage du navigateur indisponible ou plein.'); }
   }, [name, activity, avoidFastRoads, allPoints, boundaries, savedId, result, mandatory, activeIds]);
   useEffect(() => {
-    const flush = () => { if (!latestSnapshot.current.points.length && !userStarted.current) return; try { writeDraft(storage, latestSnapshot.current); } catch { /* The visible warning is set during editing. */ } };
+    const flush = () => { if (!latestSnapshot.current.points.length && !userStarted.current) return; saveRef.current(); try { writeDraft(storage, latestSnapshot.current); } catch { /* The visible warning is set during editing. */ } };
+    const hidden = () => { if (document.visibilityState === 'hidden') flush(); };
     window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hidden);
+    return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', hidden); };
   }, [storage]);
   const createRoute = (newName: string, newActivity: Activity, place: { lat: number; lng: number }) => {
-    if (allPoints.length && !savedId && !window.confirm('Créer ce tracé remplacera le brouillon actuel. Les parcours enregistrés seront conservés. Continuer ?')) return;
+    if (!leaveCurrent()) return;
     const point = makePoint(place.lat, place.lng);
     const newSnapshot: Snapshot = { version: 1, name: newName, activity: newActivity, points: [point], boundaries: [], cached: null, savedId: null, avoidFastRoads: false };
     try { writeDraft(storage, newSnapshot); }
@@ -274,9 +298,12 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     try { writeSaved(storage, next); setSavedRoutes(next); setSavedId(id); setSavedMessage('Parcours enregistré ; synchronisation en cours.'); }
     catch { setSavedMessage('Enregistrement impossible : stockage du navigateur indisponible ou plein.'); }
   };
-  const openSaved = (entry: SavedRoute) => {
-    if (allPoints.length && !savedId && !window.confirm('Ouvrir ce parcours remplacera le brouillon actuel non enregistré. Continuer ?')) return;
+  const openSaved = (chosen: SavedRoute) => {
+    if (!leaveCurrent()) return;
+    // Si c’est le parcours qu’on vient d’enregistrer, on ouvre sa version à jour.
+    const entry = savedRoutesRef.current.find(route => route.id === chosen.id) ?? chosen;
     const s = entry.snapshot;
+    baselineSignature.current = routeSignature(s);
     cachedRoute.current = s.cached; history.current = []; redoHistory.current = []; userStarted.current = true;
     setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null); setInsertAfter(null); setSavedOpen(false); setError(''); setFit(x => x + 1); setSavedMessage(''); setHome(false); setAutoState('idle');
   };
@@ -289,7 +316,15 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
   const performDeleteSaved = (entry: SavedRoute) => {
     setConfirmDelete(null);
     const next = savedRoutes.filter(route => route.id !== entry.id);
-    try { writeSaved(storage, next); setSavedRoutes(next); if (savedId === entry.id) setSavedId(null); setSavedMessage(''); }
+    try {
+      writeSaved(storage, next); savedRoutesRef.current = next; setSavedRoutes(next); setSavedMessage('');
+      // Supprimer le parcours ouvert vide aussi l’éditeur : sinon il serait réenregistré en le quittant.
+      if (savedId === entry.id) {
+        history.current = []; redoHistory.current = []; cachedRoute.current = null; userStarted.current = true;
+        latestSnapshot.current = { ...latestSnapshot.current, points: [], boundaries: [], mandatory: undefined, collections: undefined, cached: null, savedId: null };
+        setPoints([]); setBoundaries([]); setMandatory([]); setActiveIds([]); setSavedId(null); setSelectedStage(null); setInsertAfter(null); setReturnMode(false);
+      }
+    }
     catch { setSavedMessage('Suppression impossible : stockage du navigateur indisponible.'); }
   };
   const downloadBackup = () => {
@@ -302,6 +337,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     try {
       const backup = parseBackup(await file.text());
       if (!window.confirm(`Importer ${backup.savedRoutes.length} parcours enregistrés${backup.draft ? ' et remplacer le brouillon actuel' : ''} ? Les sauvegardes du même parcours seront remplacées.`)) return;
+      saveCurrent();
       const restored = restoreBackup(storage, backup);
       if (backup.library?.length) { const merged = [...backup.library, ...library.filter(c => !backup.library!.some(item => item.id === c.id))]; try { writeLibrary(storage, merged); setLibrary(merged); } catch { /* la bibliothèque reste inchangée */ } }
       setSavedRoutes(restored);
@@ -489,12 +525,12 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     return () => { active = false; clearTimeout(timer); clearTimeout(stall); controller.abort(); };
   }, [key, retry]);
   const loadGpx = async (file: File) => {
-    if (allPoints.length && !window.confirm('Importer ce GPX remplacera le parcours affiché. Continuer ?')) return;
     if (file.size > 10 * 1024 * 1024) { setError('Le fichier GPX dépasse la limite de 10 Mo.'); return; }
     try {
       const imported = importGpx(await file.text(), file.name.replace(/\.gpx$/i, '') || 'Parcours importé');
       const importedKey = routeKey(activity, imported.points);
-      recordChange();
+      if (!leaveCurrent()) return;
+      history.current = []; redoHistory.current = [];
       userStarted.current = true;
       cachedRoute.current = { key: routeKey(activity, imported.points, avoidFastRoads), activity, avoidFastRoads, points: imported.points, route: imported.route };
       setPoints(imported.points); setBoundaries(imported.boundaries); setSelectedStage(null); setInsertAfter(null); setReturnMode(false); setName(imported.name); setSavedId(null); setSavedMessage(''); setResult({ key: importedKey, route: imported.route }); setError(''); setBusy(false); setFit(x => x + 1);
@@ -506,7 +542,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     const link = document.createElement('a'); link.href = url; link.download = `${name.replace(/[^a-zA-Z0-9à-ÿ_-]+/g, '-').slice(0, 70) || 'horizonsgpx'}.gpx`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setExported(true);
   };
   return <div className="app">
-    <header><a className="brand" href="./" onClick={e => { e.preventDefault(); setHome(true); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={home ? 'nav-link nav-current' : 'nav-link'} onClick={() => setHome(true)}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
+    <header><a className="brand" href="./" onClick={e => { e.preventDefault(); goHome(); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={home ? 'nav-link nav-current' : 'nav-link'} onClick={() => goHome()}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); saveCurrent(); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
     {home ? <HomeScreen firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSaved} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
       <aside className="sidebar">
         <div className="intro"><label className="name-label" htmlFor="route-name">Nom du parcours</label><input id="route-name" className="route-name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
@@ -524,7 +560,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
         <section className="library-section" aria-label="Mes points"><div className="library-head"><span>📍 Mes points</span><button onClick={() => setLibraryOpen(true)}>{library.length ? 'Ouvrir' : 'Ajouter'}</button></div>{activeCollections.length > 0 ? <ul className="library-active">{activeCollections.map((c, i) => { const seen = libraryVisited[i] ?? []; const done = seen.filter(Boolean).length; return <li key={c.id}><span>{[...new Set(c.points.map(p => p.icon))][0] ?? '📂'}</span><div><strong>{c.name}</strong><small>{c.points.length} point{c.points.length > 1 ? 's' : ''} sur la carte</small></div>{done < c.points.length && <button className="la-add" title="Ajouter ces points à votre tracé" onClick={() => addRemainingLibrary(c, seen)}>Ajouter au tracé</button>}<button className="la-x" aria-label={`Retirer ${c.name} de la carte`} title="Retirer de la carte" onClick={() => toggleCollection(c.id)}><X size={14}/></button></li>; })}</ul> : <p className="library-hint">{library.length ? 'Rien n’est affiché sur la carte. Ouvrez « Mes points » pour choisir une liste.' : 'Cols, points de vue, ravitaillements… Importez un fichier KMZ ou créez votre liste.'}</p>}</section>
         {mandatory.length > 0 && <section className="mandatory-section" aria-label="Points obligatoires"><button type="button" className="mandatory-toggle" aria-expanded={mandatoryOpen} onClick={() => setMandatoryOpen(open => !open)}><Flag size={15}/> Points obligatoires <span>{visitedCount}/{mandatory.length}</span><ChevronDown size={16} className="points-chevron"/></button>{mandatoryOpen && <><div className="mandatory-actions"><button onClick={addRemainingMandatory}>Ajouter les points restants au tracé</button><button onClick={() => focusMandatory(mandatory)}>Voir tous</button><button onClick={removeMandatory}>Retirer</button></div><ol className="mandatory-list">{mandatory.map((m, i) => <li key={m.id} className={visited[i] ? 'done' : ''}><button className="mandatory-name" onClick={() => focusMandatory([m])}><span className="mstate">{visited[i] ? <Check size={14}/> : <Flag size={14}/>}</span><span><strong>{m.name}</strong>{m.description && <small>{m.description}</small>}</span></button><button className="icon-button" disabled={visited[i] || allPoints.length >= MAX_POINTS} title="Ajouter au parcours" aria-label={`Ajouter ${m.name} au parcours`} onClick={() => add(m.lat, m.lng)}><Plus size={16}/></button></li>)}</ol></>}</section>}
         <button className="edit-map-button" onClick={openMapFull}><Pencil size={16}/> Éditer mon tracé</button>
-        <div className="summary"><div className="save-actions"><button disabled={!allPoints.length} onClick={() => saveRoute()}><Save size={16}/> Enregistrer</button><button onClick={() => { setSavedOpen(true); setSavedMessage(''); }}><FolderOpen size={16}/> Mes parcours ({savedRoutes.length})</button></div><button className="import-button" onClick={() => setNewRouteOpen(true)}><Plus size={16}/> Nouveau tracé</button><p className={syncStatus === 'synced' ? 'storage-notice' : 'storage-warning'} role="status">{syncStatus === 'synced' ? 'Synchronisé avec votre compte.' : syncStatus === 'saving' ? 'Synchronisation en cours…' : syncStatus === 'conflict' ? 'Différence entre cet appareil et le compte : choisissez une version.' : 'Hors connexion : modifications conservées sur cet appareil, en attente de synchronisation.'}</p>{storageMessage && <p className="storage-warning" role="alert">{storageMessage}</p>}{savedMessage && <p className="storage-notice" role="status">{savedMessage}</p>}<input ref={fileInput} type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void loadGpx(file); }}/><button className="import-button" onClick={() => fileInput.current?.click()}><Upload size={16}/> Importer un GPX</button><button className="export-button" disabled={!route || busy} onClick={exportRoute}>{busy ? <LoaderCircle size={18} className="spin"/> : exported ? <Check size={18}/> : <Download size={18}/>} {exported ? 'GPX téléchargé' : selectedStage === null ? 'Exporter tout le parcours' : `Exporter l’étape ${selectedStage + 1}`}<span>.gpx</span></button><p className="export-note">Emportez votre trace sur votre GPS ou votre app.</p></div>
+        <div className="summary"><div className="save-actions"><button disabled={!allPoints.length} onClick={() => saveRoute()}><Save size={16}/> Enregistrer</button><button onClick={() => { setSavedOpen(true); setSavedMessage(''); }}><FolderOpen size={16}/> Mes parcours ({savedRoutes.length})</button></div><button className="import-button" onClick={() => setNewRouteOpen(true)}><Plus size={16}/> Nouveau tracé</button><p className={syncStatus === 'synced' ? 'storage-notice' : 'storage-warning'} role="status">{syncStatus === 'synced' ? 'Synchronisé avec votre compte.' : syncStatus === 'saving' ? 'Synchronisation en cours…' : 'Hors connexion : modifications conservées sur cet appareil, en attente de synchronisation.'}</p>{storageMessage && <p className="storage-warning" role="alert">{storageMessage}</p>}{savedMessage && <p className="storage-notice" role="status">{savedMessage}</p>}<input ref={fileInput} type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void loadGpx(file); }}/><button className="import-button" onClick={() => fileInput.current?.click()}><Upload size={16}/> Importer un GPX</button><button className="export-button" disabled={!route || busy} onClick={exportRoute}>{busy ? <LoaderCircle size={18} className="spin"/> : exported ? <Check size={18}/> : <Download size={18}/>} {exported ? 'GPX téléchargé' : selectedStage === null ? 'Exporter tout le parcours' : `Exporter l’étape ${selectedStage + 1}`}<span>.gpx</span></button><p className="export-note">Emportez votre trace sur votre GPS ou votre app.</p></div>
         <button type="button" className="feedback-link" onClick={() => setMessageKind('suggestion')}>Une idée ou un problème ? Écrivez-nous</button>
         <footer><img className="footer-logo" src="./brand/logo-icone.svg" alt=""/> Moins d’écran. Plus de grand air.</footer>
       </aside>

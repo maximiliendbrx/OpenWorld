@@ -65,19 +65,48 @@ describe('synchronisation privée', () => {
     expect((backend.rows.get('draft')?.payload as Snapshot).name).toBe('Hors ligne');
     store.dispose();
   });
-  it('n’écrase pas une modification distante et permet de choisir une version', async () => {
+  it('réunit sans rien demander un brouillon modifié ici et sur un autre appareil', async () => {
     const local = memoryStorage(), backend = new MemoryBackend(), states: SyncStatus[] = [];
     backend.rows.set('draft', { payload: sample, revision: 1 });
-    const store = new CloudStorage(local, backend, 'user-1', status => states.push(status));
+    let merges = 0;
+    const store = new CloudStorage(local, backend, 'user-1', status => states.push(status), () => { merges++; });
     await store.initialize();
     store.setItem(DRAFT_KEY, JSON.stringify({ ...sample, name: 'Local' }));
     backend.rows.set('draft', { payload: { ...sample, name: 'Autre appareil' }, revision: 2 });
+    expect(await store.flush()).toBe(true);
+    expect(states.at(-1)).toBe('synced');
+    expect(merges).toBe(1);
+    expect((backend.rows.get('draft')?.payload as Snapshot).name).toBe('Local');
+    expect(readSaved(store).map(route => route.snapshot.name)).toEqual(['Autre appareil (autre version)']);
+    expect((backend.rows.get('saved')?.payload as unknown[]).length).toBe(1);
+    store.dispose();
+  });
+  it('réunit à l’ouverture les parcours enregistrés de deux appareils', async () => {
+    const local = memoryStorage(), backend = new MemoryBackend(), states: SyncStatus[] = [];
+    const route = (id: string, name: string, updatedAt: string) => ({ id, updatedAt, snapshot: { ...sample, name } });
+    backend.rows.set('saved', { payload: [route('a', 'A', '2026-12-01'), route('b', 'B', '2026-12-01')], revision: 1 });
+    let store = new CloudStorage(local, backend, 'user-1', () => {});
+    await store.initialize(); backend.offline = true;
+    // Ici, hors ligne : A modifié, B supprimé. Ailleurs : C ajouté.
+    store.setItem(SAVED_KEY, JSON.stringify([route('a', 'A modifié', '2026-12-02')]));
+    store.dispose(); backend.offline = false;
+    backend.rows.set('saved', { payload: [route('c', 'C', '2026-12-03'), route('a', 'A', '2026-12-01'), route('b', 'B', '2026-12-01')], revision: 2 });
+    store = new CloudStorage(local, backend, 'user-1', status => states.push(status));
+    await store.initialize();
+    expect(await store.flush()).toBe(true);
+    expect(readSaved(store).map(entry => entry.snapshot.name)).toEqual(['C', 'A modifié']);
+    expect(states).toEqual(['saving', 'saving', 'synced']);
+    store.dispose();
+  });
+  it('signale une panne, sans boucler, quand la base refuse l’écriture', async () => {
+    const backend = new MemoryBackend(), states: SyncStatus[] = [];
+    backend.rows.set('draft', { payload: sample, revision: 1 });
+    const store = new CloudStorage(memoryStorage(), backend, 'user-1', status => states.push(status));
+    await store.initialize();
+    backend.update = async () => null;
+    store.setItem(DRAFT_KEY, JSON.stringify({ ...sample, name: 'Refusé' }));
     expect(await store.flush()).toBe(false);
-    expect(states.at(-1)).toBe('conflict');
-    expect(JSON.parse(store.getItem(DRAFT_KEY)!).name).toBe('Local');
-    await store.resolveConflict('remote');
-    expect(JSON.parse(store.getItem(DRAFT_KEY)!).name).toBe('Autre appareil');
-    expect(backend.rows.get('draft')?.revision).toBe(2);
+    expect(states.at(-1)).toBe('offline');
     store.dispose();
   });
   /** La base applique l’écriture, mais la page est rechargée avant d’en recevoir la réponse. */
@@ -144,15 +173,14 @@ describe('synchronisation privée', () => {
     expect(JSON.parse(local.getItem('openworld.account.user-1.sync.draft')!)).toEqual({ revision: 430, dirty: false });
     store.dispose();
   });
-  it('garde le conflit si un autre appareil a modifié le compte après un envoi interrompu', async () => {
+  it('ne perd rien si un autre appareil a modifié le compte après un envoi interrompu', async () => {
     const { local, backend } = await reloadDuringSend('Dernier'), states: SyncStatus[] = [];
     backend.rows.set('draft', { payload: { ...sample, name: 'Autre appareil' }, revision: 3 });
     const store = new CloudStorage(local, backend, 'user-1', status => states.push(status));
     await store.initialize();
-    expect(states).toEqual(['conflict']);
-    expect(await store.flush()).toBe(false);
-    expect((backend.rows.get('draft')?.payload as Snapshot).name).toBe('Autre appareil');
-    expect(JSON.parse(store.getItem(DRAFT_KEY)!).name).toBe('Dernier');
+    expect(await store.flush()).toBe(true);
+    expect((backend.rows.get('draft')?.payload as Snapshot).name).toBe('Dernier');
+    expect(readSaved(store).map(route => route.snapshot.name)).toEqual(['Autre appareil (autre version)']);
     store.dispose();
   });
   it('n’efface pas une modification effectuée pendant un envoi', async () => {

@@ -1,12 +1,13 @@
-import { DRAFT_KEY, SAVED_KEY, isSnapshot, type SavedRoute } from './storage';
-import { LIBRARY_KEY, isLibrary } from './library';
+import { DRAFT_KEY, SAVED_KEY, isSnapshot, type SavedRoute, type Snapshot } from './storage';
+import { LIBRARY_KEY, isLibrary, type Collection } from './library';
+import { draftToKeep, fingerprint, mergeLibrary, mergeSaved, stamps, type Stamps } from './merge';
 
 type DocumentKey = 'draft' | 'saved' | 'library';
 type RemoteRow = { document_key: DocumentKey; payload: unknown; revision: number };
-/** `sent` : empreintes des envois partis depuis la révision connue et restés sans réponse. */
-type SyncMeta = { revision: number | null; dirty: boolean; sent?: string[] };
+/** `sent` : empreintes des envois partis depuis la révision connue et restés sans réponse. `base` : état lors de la dernière synchronisation. */
+type SyncMeta = { revision: number | null; dirty: boolean; sent?: string[]; base?: Stamps };
 const SENT_LIMIT = 10;
-export type SyncStatus = 'synced' | 'saving' | 'offline' | 'conflict';
+export type SyncStatus = 'synced' | 'saving' | 'offline';
 export interface CloudBackend {
   read(): Promise<RemoteRow[]>;
   insert(key: DocumentKey, payload: unknown): Promise<number | null>;
@@ -14,22 +15,14 @@ export interface CloudBackend {
 }
 const keys: Record<DocumentKey, string> = { draft: DRAFT_KEY, saved: SAVED_KEY, library: LIBRARY_KEY };
 const documents: DocumentKey[] = ['draft', 'saved', 'library'];
+/** Les listes d’abord : réunir deux brouillons peut y ajouter un parcours. */
+const loadOrder: DocumentKey[] = ['saved', 'library', 'draft'];
+const stampsFor = (key: DocumentKey, payload: unknown): Stamps | undefined => key === 'draft' ? undefined : stamps((payload ?? []) as SavedRoute[]);
 function documentFor(key: string): DocumentKey | undefined { return documents.find(name => keys[name] === key); }
 function validPayload(key: DocumentKey, value: unknown): boolean {
   if (key === 'draft') return value === null || isSnapshot(value);
   if (key === 'library') return isLibrary(value);
   return Array.isArray(value) && value.length <= 1000 && value.every((entry: SavedRoute) => entry && typeof entry.id === 'string' && typeof entry.updatedAt === 'string' && isSnapshot(entry.snapshot));
-}
-
-/** Empreinte d’un document, indépendante de l’ordre des champs (la base les réordonne). */
-function fingerprint(value: unknown): string {
-  const text = JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item);
-  let first = 0x811c9dc5, second = 0x01000193;
-  for (let index = 0; index < text.length; index++) {
-    first = Math.imul(first ^ text.charCodeAt(index), 0x01000193);
-    second = Math.imul(second ^ text.charCodeAt(index), 0x5bd1e995);
-  }
-  return `${text.length}.${(first >>> 0).toString(36)}.${(second >>> 0).toString(36)}`;
 }
 
 /** Local durable cache and revision-checked cloud writes for one authenticated user. */
@@ -38,9 +31,9 @@ export class CloudStorage implements Storage {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<boolean> | null = null;
   private disposed = false;
-  private conflict = false;
-  private readonly online = () => { if (!this.conflict) void this.flush(); };
-  constructor(private local: Storage, private backend: CloudBackend, userId: string, private onStatus: (status: SyncStatus) => void) {
+  private readonly online = () => { void this.flush(); };
+  /** `onMerge` : des données venues d’ailleurs ont été réunies avec celles de cet appareil, l’affichage doit les relire. */
+  constructor(private local: Storage, private backend: CloudBackend, userId: string, private onStatus: (status: SyncStatus) => void, private onMerge: () => void = () => {}) {
     this.prefix = `openworld.account.${userId}.`;
     window.addEventListener('online', this.online);
   }
@@ -54,7 +47,7 @@ export class CloudStorage implements Storage {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') throw new Error('État de synchronisation illisible.');
     const meta = value as SyncMeta;
-    if ((meta.revision !== null && (!Number.isSafeInteger(meta.revision) || meta.revision < 1)) || typeof meta.dirty !== 'boolean' || (meta.sent !== undefined && !Array.isArray(meta.sent))) throw new Error('État de synchronisation invalide.');
+    if ((meta.revision !== null && (!Number.isSafeInteger(meta.revision) || meta.revision < 1)) || typeof meta.dirty !== 'boolean' || (meta.sent !== undefined && !Array.isArray(meta.sent)) || (meta.base !== undefined && typeof meta.base !== 'object')) throw new Error('État de synchronisation invalide.');
     return meta;
   }
   private writeMeta(key: DocumentKey, meta: SyncMeta) { this.local.setItem(this.metaKey(key), JSON.stringify(meta)); }
@@ -68,8 +61,23 @@ export class CloudStorage implements Storage {
     const remote = fingerprint(row.payload);
     const same = remote === fingerprint(this.payloadFrom(key, this.getItem(keys[key])));
     if (!same && !meta.sent?.includes(remote)) return false;
-    this.writeMeta(key, { revision: row.revision, dirty: !same });
+    this.writeMeta(key, { revision: row.revision, dirty: !same, base: stampsFor(key, row.payload) });
     return true;
+  }
+  /** La version en ligne a changé pendant que des modifications attendaient ici : on réunit les deux, sans rien demander. */
+  private combine(key: DocumentKey, meta: SyncMeta, row: RemoteRow) {
+    const mine = this.payloadFrom(key, this.getItem(keys[key]));
+    let merged = mine;
+    if (key === 'saved') merged = mergeSaved(meta.base, mine as SavedRoute[], (row.payload ?? []) as SavedRoute[]);
+    else if (key === 'library') merged = mergeLibrary(meta.base, mine as Collection[], (row.payload ?? []) as Collection[]);
+    else {
+      const saved = this.payloadFrom('saved', this.getItem(SAVED_KEY)) as SavedRoute[];
+      const extra = draftToKeep(mine as Snapshot | null, row.payload as Snapshot | null, saved, new Date().toISOString());
+      if (extra) this.setItem(SAVED_KEY, JSON.stringify([extra, ...saved].slice(0, 1000)));
+    }
+    if (merged === null) this.local.removeItem(this.prefix + keys[key]);
+    else this.local.setItem(this.prefix + keys[key], JSON.stringify(merged));
+    this.writeMeta(key, { revision: row.revision, dirty: fingerprint(merged) !== fingerprint(row.payload), base: stampsFor(key, row.payload) });
   }
   setItem(key: string, value: string) {
     const document = documentFor(key);
@@ -94,7 +102,7 @@ export class CloudStorage implements Storage {
   }
   clear() { for (const key of documents) this.removeItem(keys[key]); }
   private schedule() {
-    if (this.disposed || this.conflict) return;
+    if (this.disposed) return;
     this.onStatus('saving');
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 700);
@@ -103,44 +111,31 @@ export class CloudStorage implements Storage {
     const rows = await this.backend.read();
     if (this.disposed) return;
     this.validateRows(rows);
-    for (const key of documents) {
+    for (const key of loadOrder) {
       const row = rows.find(item => item.document_key === key);
       const meta = this.readMeta(key);
-      if (meta.dirty && meta.revision !== (row?.revision ?? null)) { if (!this.adoptRemote(key, meta, row)) this.conflict = true; continue; }
+      if (meta.dirty && meta.revision !== (row?.revision ?? null)) {
+        if (!row) this.writeMeta(key, { revision: null, dirty: true });
+        else if (!this.adoptRemote(key, meta, row)) this.combine(key, meta, row);
+        continue;
+      }
       if (!meta.dirty) {
         if (row?.payload == null) this.local.removeItem(this.prefix + keys[key]);
         else this.local.setItem(this.prefix + keys[key], JSON.stringify(row.payload));
-        this.writeMeta(key, { revision: row?.revision ?? null, dirty: false });
+        this.writeMeta(key, { revision: row?.revision ?? null, dirty: false, base: row ? stampsFor(key, row.payload) : undefined });
       }
     }
-    if (this.conflict) this.onStatus('conflict');
-    else if (documents.some(key => this.readMeta(key).dirty)) this.schedule();
+    if (documents.some(key => this.readMeta(key).dirty)) this.schedule();
     else this.onStatus('synced');
   }
   private validateRows(rows: RemoteRow[]) {
     if (!Array.isArray(rows) || new Set(rows.map(row => row.document_key)).size !== rows.length) throw new Error('Données distantes invalides.');
     for (const row of rows) if (!documents.includes(row.document_key) || !Number.isSafeInteger(row.revision) || row.revision < 1 || !validPayload(row.document_key, row.payload)) throw new Error('Les données distantes sont invalides ; aucune modification locale n’a été remplacée.');
   }
-  async resolveConflict(choice: 'local' | 'remote'): Promise<void> {
-    const rows = await this.backend.read();
-    this.validateRows(rows);
-    for (const key of documents) {
-      const row = rows.find(item => item.document_key === key);
-      const meta = this.readMeta(key);
-      if (choice === 'remote' || !meta.dirty) {
-        if (row?.payload == null) this.local.removeItem(this.prefix + keys[key]);
-        else this.local.setItem(this.prefix + keys[key], JSON.stringify(row.payload));
-        this.writeMeta(key, { revision: row?.revision ?? null, dirty: false });
-      } else this.writeMeta(key, { revision: row?.revision ?? null, dirty: true });
-    }
-    this.conflict = false;
-    if (documents.some(key => this.readMeta(key).dirty)) this.schedule();
-    else this.onStatus('synced');
-  }
   hasRemoteOrPending() { return documents.some(key => { const meta = this.readMeta(key); return meta.revision !== null || meta.dirty; }); }
   async flush(): Promise<boolean> {
     clearTimeout(this.timer);
-    if (this.disposed || this.conflict) return false;
+    if (this.disposed) return false;
     if (this.running) return this.running;
     this.running = this.flushDocuments().finally(() => { this.running = null; });
     return this.running;
@@ -163,11 +158,15 @@ export class CloudStorage implements Storage {
             const rows = await this.backend.read();
             if (this.disposed) return false;
             this.validateRows(rows);
-            if (this.adoptRemote(key, this.readMeta(key), rows.find(item => item.document_key === key))) continue;
-            this.conflict = true; this.onStatus('conflict'); return false;
+            const row = rows.find(item => item.document_key === key), current = this.readMeta(key);
+            // Rien n’a bougé en ligne et l’écriture est pourtant refusée : panne, nouvel essai plus tard.
+            if ((row?.revision ?? null) === meta.revision) throw new Error('Écriture refusée.');
+            if (!row) this.writeMeta(key, { revision: null, dirty: true });
+            else if (row.revision !== current.revision && !this.adoptRemote(key, current, row)) { this.combine(key, current, row); this.onMerge(); }
+            continue;
           }
           // A later local edit must remain pending while taking the new remote revision.
-          this.writeMeta(key, { revision, dirty: this.getItem(keys[key]) !== raw });
+          this.writeMeta(key, { revision, dirty: this.getItem(keys[key]) !== raw, base: stampsFor(key, payload) });
         }
       }
       } while (!this.disposed && documents.some(key => this.readMeta(key).dirty));
