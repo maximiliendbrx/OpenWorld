@@ -8,7 +8,7 @@ import { importGpx } from './gpx';
 import { stageRange, stageAfterHistory, replaceStagePoints, pointLabel } from './stages';
 import AccountPanel, { type AccountUser } from './AccountPanel';
 import { FREE_SAVED_LIMIT, SUBSCRIPTIONS_ENABLED, canSaveMore, startCheckout, type Plan } from './plan';
-import { readDraft, readSaved, writeDraft, writeSaved, type CachedRoute, type SavedRoute, type Snapshot } from './storage';
+import { readDraft, readSaved, toggleFavorite, writeDraft, writeSaved, type CachedRoute, type SavedRoute, type Snapshot } from './storage';
 import { createBackup, parseBackup, restoreBackup } from './backup';
 import type { SyncStatus } from './cloudStorage';
 import ElevationProfile from './ElevationProfile';
@@ -236,7 +236,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
       if (existing ? routeSignature(existing.snapshot) === routeSignature(snap) : snap.points.length < AUTOSAVE_MIN_POINTS) return;
       const id = existing ? existing.id : crypto.randomUUID();
       if (!existing && !canSaveMore(plan, list.length, true)) { setAutoState('limit'); setSavedMessage(`Le plan gratuit permet ${FREE_SAVED_LIMIT} parcours enregistrés : ce tracé reste en brouillon. Passez Pro pour l’enregistrer automatiquement.`); return; }
-      const entry: SavedRoute = { id, updatedAt: new Date().toISOString(), snapshot: { ...snap, savedId: id } };
+      const entry: SavedRoute = { ...existing, id, updatedAt: new Date().toISOString(), snapshot: { ...snap, savedId: id } };
       const next = [entry, ...list.filter(route => route.id !== id)];
       try { writeSaved(storage, next); savedRoutesRef.current = next; setSavedRoutes(next); if (!existing) setSavedId(id); setAutoState('saved'); setAutoAt(new Date()); setSavedMessage(''); }
       catch { setAutoState('error'); }
@@ -270,7 +270,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     if (!allPoints.length) return;
     const id = copy || !savedId ? crypto.randomUUID() : savedId;
     if (!canSaveMore(plan, savedRoutes.length, !savedRoutes.some(route => route.id === id))) { setSavedMessage(`Le plan gratuit permet ${FREE_SAVED_LIMIT} parcours enregistrés. Passez Pro pour en enregistrer davantage.`); setSavedOpen(true); return; }
-    const entry: SavedRoute = { id, updatedAt: new Date().toISOString(), snapshot: { ...snapshot, savedId: id } };
+    const entry: SavedRoute = { ...savedRoutes.find(route => route.id === id), id, updatedAt: new Date().toISOString(), snapshot: { ...snapshot, savedId: id } };
     const next = [entry, ...savedRoutes.filter(route => route.id !== id)];
     try { writeSaved(storage, next); setSavedRoutes(next); setSavedId(id); setSavedMessage('Parcours enregistré ; synchronisation en cours.'); }
     catch { setSavedMessage('Enregistrement impossible : stockage du navigateur indisponible ou plein.'); }
@@ -280,6 +280,11 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     const s = entry.snapshot;
     cachedRoute.current = s.cached; history.current = []; redoHistory.current = []; userStarted.current = true;
     setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null); setInsertAfter(null); setSavedOpen(false); setError(''); setFit(x => x + 1); setSavedMessage(''); setHome(false); setAutoState('idle');
+  };
+  const switchFavorite = (entry: SavedRoute) => {
+    const next = toggleFavorite(savedRoutes, entry.id);
+    try { writeSaved(storage, next); savedRoutesRef.current = next; setSavedRoutes(next); setSavedMessage(''); }
+    catch { window.alert('Favori non enregistré : stockage du navigateur indisponible ou plein.'); }
   };
   const deleteSaved = (entry: SavedRoute) => setConfirmDelete(entry);
   const performDeleteSaved = (entry: SavedRoute) => {
@@ -502,7 +507,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
   };
   return <div className="app">
     <header><a className="brand" href="./" onClick={e => { e.preventDefault(); setHome(true); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={home ? 'nav-link nav-current' : 'nav-link'} onClick={() => setHome(true)}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
-    {home ? <HomeScreen firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSaved} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
+    {home ? <HomeScreen firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSaved} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
       <aside className="sidebar">
         <div className="intro"><label className="name-label" htmlFor="route-name">Nom du parcours</label><input id="route-name" className="route-name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
           <div className="route-stats" aria-live="polite"><div className="stat-card"><span>{selectedStage === null ? 'Distance totale' : `Distance étape ${selectedStage + 1}`}</span><strong>{route ? (route.distance / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'} <small>km</small></strong></div><div className="stat-card"><span>Dénivelé positif</span><strong>{route && elevation?.route === route && elevation.ascent !== null ? `+${elevation.ascent.toLocaleString('fr-FR')}` : '—'} <small>m</small></strong><small>{route && elevation?.route === route && elevation.failed ? 'Altitude indisponible' : route && (elevation?.route !== route || elevation.ascent === null) ? 'Calcul…' : route ? 'Estimation' : 'En attente'}</small></div></div>

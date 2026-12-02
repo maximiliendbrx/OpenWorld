@@ -155,3 +155,8 @@ nav .nav-link{white-space:nowrap}
 .update-banner button{display:flex;align-items:center;justify-content:center;gap:6px;flex:none;height:34px;border:0;border-radius:6px;font-size:12px;font-weight:600}
 .update-banner .update-reload{padding:0 12px;background:#fff;color:#243d34}
 .update-banner .update-later{width:30px;background:transparent;color:#fff}
+.home-favorites{margin-bottom:34px}
+.home-favorites .home-routes-head h2 svg{color:#d3941a;fill:#d3941a}
+.home-star{position:absolute;right:8px;top:10px;color:#9aa896}
+.home-star:hover{background:#fbf3dd;color:#b37c10}
+.home-star[aria-pressed=true]{color:#d3941a}

@@ -1,4 +1,4 @@
-import { FolderOpen, MapPin, Plus, Trash2, ArrowRight, Pencil } from 'lucide-react';
+import { FolderOpen, MapPin, Plus, Trash2, ArrowRight, Pencil, Star } from 'lucide-react';
 import type { Collection } from './library';
 import { ActivityIcon } from './NewRouteModal';
 import type { SavedRoute } from './storage';
@@ -16,7 +16,18 @@ function stats(entry: SavedRoute) {
   return { km, up };
 }
 
-export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOpen, onResume, onDelete, library, onOpenList }: { firstName: string; routes: SavedRoute[]; draft: DraftInfo | null; plan: Plan; onNew: () => void; onOpen: (entry: SavedRoute) => void; onResume: () => void; onDelete: (entry: SavedRoute) => void; library: Collection[]; onOpenList: (id: string | null) => void }) {
+export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOpen, onResume, onDelete, onFavorite, library, onOpenList }: { firstName: string; routes: SavedRoute[]; draft: DraftInfo | null; plan: Plan; onNew: () => void; onOpen: (entry: SavedRoute) => void; onResume: () => void; onDelete: (entry: SavedRoute) => void; onFavorite: (entry: SavedRoute) => void; library: Collection[]; onOpenList: (id: string | null) => void }) {
+  const favorites = routes.filter(entry => entry.favorite), others = routes.filter(entry => !entry.favorite);
+  const grid = (list: SavedRoute[]) => <ul className="home-grid">{list.map(entry => { const { km, up } = stats(entry); return <li key={entry.id}>
+    <button className="home-card" onClick={() => onOpen(entry)}>
+    <span className="home-card-top"><span className="home-activity"><ActivityIcon activity={entry.snapshot.activity} size={15}/> {label(entry.snapshot.activity)}</span></span>
+    <strong>{entry.snapshot.name || 'Sans nom'}</strong>
+    <span className="home-card-meta">{km ? <b>{km} km</b> : null}{up !== null ? <span>▲ {up.toLocaleString('fr-FR')} m</span> : null}<span>{entry.snapshot.boundaries.length + 1} étape{entry.snapshot.boundaries.length ? 's' : ''}</span></span>
+    <small>Modifié le {new Date(entry.updatedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small>
+    </button>
+    <button className="home-delete icon-button" aria-label={`Supprimer ${entry.snapshot.name || 'ce parcours'}`} onClick={() => onDelete(entry)}><Trash2 size={16}/></button>
+    <button className="home-star icon-button" aria-pressed={!!entry.favorite} aria-label={entry.favorite ? `Retirer ${entry.snapshot.name || 'ce parcours'} des favoris` : `Ajouter ${entry.snapshot.name || 'ce parcours'} aux favoris`} title={entry.favorite ? 'Retirer des favoris' : 'Mettre en favori'} onClick={() => onFavorite(entry)}><Star size={18} fill={entry.favorite ? 'currentColor' : 'none'}/></button>
+  </li>; })}</ul>;
   return <main className="home" aria-label="Accueil">
     <div className="home-inner">
       <section className="home-hero">
@@ -26,17 +37,13 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
         <button className="home-new" onClick={onNew}><Plus size={18}/> {routes.length || draft ? 'Nouveau tracé' : 'Créer mon premier parcours'}</button>
       </section>
       {draft && <section className="home-draft"><div><span className="home-chip">Brouillon en cours</span><strong>{draft.name || 'Sans nom'}</strong><small><ActivityIcon activity={draft.activity} size={14}/> {label(draft.activity)} · {draft.points} point{draft.points > 1 ? 's' : ''}</small></div><button className="home-resume" onClick={onResume}><Pencil size={15}/> Reprendre <ArrowRight size={15}/></button></section>}
+      {favorites.length > 0 && <section className="home-favorites" aria-label="Favoris">
+        <div className="home-routes-head"><h2><Star size={18}/> Favoris</h2><span>{favorites.length} parcours</span></div>
+        {grid(favorites)}
+      </section>}
       <section className="home-routes" aria-label="Mes parcours">
         <div className="home-routes-head"><h2><FolderOpen size={18}/> Mes parcours</h2><span>{!SUBSCRIPTIONS_ENABLED || plan === 'pro' ? `${routes.length} enregistré${routes.length > 1 ? 's' : ''}` : `${routes.length}/${FREE_SAVED_LIMIT} enregistrés`}</span></div>
-        {routes.length === 0 ? <p className="home-empty">Aucun parcours enregistré pour le moment. Vos tracés enregistrés apparaîtront ici.</p> : <ul className="home-grid">{routes.map(entry => { const { km, up } = stats(entry); return <li key={entry.id}>
-          <button className="home-card" onClick={() => onOpen(entry)}>
-            <span className="home-card-top"><span className="home-activity"><ActivityIcon activity={entry.snapshot.activity} size={15}/> {label(entry.snapshot.activity)}</span><ArrowRight size={16}/></span>
-            <strong>{entry.snapshot.name || 'Sans nom'}</strong>
-            <span className="home-card-meta">{km ? <b>{km} km</b> : null}{up !== null ? <span>▲ {up.toLocaleString('fr-FR')} m</span> : null}<span>{entry.snapshot.boundaries.length + 1} étape{entry.snapshot.boundaries.length ? 's' : ''}</span></span>
-            <small>Modifié le {new Date(entry.updatedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small>
-          </button>
-          <button className="home-delete icon-button" aria-label={`Supprimer ${entry.snapshot.name || 'ce parcours'}`} onClick={() => onDelete(entry)}><Trash2 size={16}/></button>
-        </li>; })}</ul>}
+        {routes.length === 0 ? <p className="home-empty">Aucun parcours enregistré pour le moment. Vos tracés enregistrés apparaîtront ici.</p> : others.length === 0 ? <p className="home-empty">Tous vos parcours sont dans vos favoris.</p> : grid(others)}
       </section>
       <section className="home-kmz" aria-label="Mes KMZ">
         <div className="home-routes-head"><h2><MapPin size={18}/> Mes KMZ</h2><span>{library.length} liste{library.length > 1 ? 's' : ''}</span></div>

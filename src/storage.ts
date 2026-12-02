@@ -4,7 +4,16 @@ import { joinLegs, MAX_POINTS, routeKey, type Activity, type Point, type Route }
 
 export type CachedRoute = { key: string; activity: Activity; points: Point[]; route: Route; avoidFastRoads?: boolean };
 export type Snapshot = { version: 1; name: string; activity: Activity; points: Point[]; boundaries: string[]; cached: CachedRoute | null; savedId?: string | null; avoidFastRoads?: boolean; mandatory?: MandatoryPoint[]; collections?: string[] };
-export type SavedRoute = { id: string; updatedAt: string; snapshot: Snapshot };
+export type SavedRoute = { id: string; updatedAt: string; snapshot: Snapshot; favorite?: boolean };
+
+/** Met un parcours en favori ou l’en retire. Le parcours lui-même, et sa date, ne changent pas. */
+export function toggleFavorite(routes: SavedRoute[], id: string): SavedRoute[] {
+  return routes.map(entry => {
+    if (entry.id !== id) return entry;
+    const { favorite, ...rest } = entry;
+    return favorite ? rest : { ...rest, favorite: true };
+  });
+}
 export const DRAFT_KEY = 'openworld.draft.v1';
 export const SAVED_KEY = 'openworld.saved.v1';
 

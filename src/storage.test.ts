@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRAFT_KEY, SAVED_KEY, readDraft, readSaved, writeDraft, writeSaved, type Snapshot } from './storage';
+import { DRAFT_KEY, SAVED_KEY, readDraft, readSaved, writeDraft, writeSaved, type Snapshot, toggleFavorite } from './storage';
 import { routeKey } from './routing';
 
 function memoryStorage(): Storage {
@@ -63,5 +63,21 @@ describe('sauvegardes locales', () => {
     storage.setItem(DRAFT_KEY, '{invalide');
     expect(readDraft(storage)).toBeNull();
     expect(storage.getItem(DRAFT_KEY)).toBe('{invalide');
+  });
+});
+
+describe('parcours favoris', () => {
+  const entry = (id: string, favorite?: boolean) => ({ id, updatedAt: '2026-12-01', snapshot: { version: 1 as const, name: id, activity: 'road' as const, points: [], boundaries: [], cached: null }, ...(favorite ? { favorite } : {}) });
+  it('met en favori puis retire, sans toucher aux autres ni à la date', () => {
+    const routes = [entry('a'), entry('b')];
+    const starred = toggleFavorite(routes, 'b');
+    expect(starred).toEqual([entry('a'), entry('b', true)]);
+    expect(toggleFavorite(starred, 'b')).toEqual(routes);
+  });
+  it('conserve le favori après enregistrement et relecture', () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } } as unknown as Storage;
+    writeSaved(storage, [entry('a', true), entry('b')]);
+    expect(readSaved(storage).map(route => route.favorite ?? false)).toEqual([true, false]);
   });
 });
