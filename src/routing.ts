@@ -18,6 +18,10 @@ export function continuousSegments(route: Route): [number, number][][] {
   });
   return groups.filter(group => group.length >= 2);
 }
+/** Portions sur lesquelles un clic insère un point. En mode retour, seul le retour se modifie : les autres sont vidées (les indices restent). */
+export function editableLegs(points: Point[], legs: [number, number][][], returnMode: boolean): [number, number][][] {
+  return returnMode ? legs.map((leg, i) => points[i + 1]?.isReturn ? leg : []) : legs;
+}
 export type RouteSection = { back: boolean; line: [number, number][] };
 /** Découpe le parcours en lignes continues, aller (`back: false`) ou mode retour. `route.legs[i]` relie `points[i]` à `points[i + 1]`. */
 export function routeSections(points: Point[], route: Route): RouteSection[] {

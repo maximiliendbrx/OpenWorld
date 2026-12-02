@@ -1,5 +1,5 @@
 import { describe, afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { calculateRoute, clearRouteCache, resetRoutingPace, routeKey, continuousSegments, createGpx, majorRoadDistance, routingTuning, type Point, routeSections } from './routing';
+import { calculateRoute, clearRouteCache, resetRoutingPace, routeKey, continuousSegments, createGpx, majorRoadDistance, routingTuning, type Point, routeSections, editableLegs } from './routing';
 import { compactRoute } from './compact';
 import { readDraft, writeDraft, type Snapshot } from './storage';
 beforeEach(() => { clearRouteCache(); routingTuning.retryBaseMs = 0; routingTuning.rateLimitBaseMs = 0; routingTuning.minGapMs = 0; resetRoutingPace(); });
@@ -322,5 +322,16 @@ describe('découpage aller et retour', () => {
     const points = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => point(id));
     expect(routeSections(points, { coordinates: [], legs, distance: 0 }).map(section => [section.back, section.line.length])).toEqual([[false, 4], [false, 2]]);
     expect(legs[0]).toHaveLength(2);
+  });
+});
+
+describe('clics en mode retour', () => {
+  const points = [{ id: 'a', lat: 45, lng: 6 }, { id: 'b', lat: 45, lng: 6.1 }, { id: 'c', lat: 45, lng: 6.05, isReturn: true }];
+  const legs: [number, number][][] = [[[45, 6], [45, 6.1]], [[45, 6.1], [45, 6.05]]];
+  it('ne laisse modifier que le retour, sans décaler les indices', () => {
+    expect(editableLegs(points, legs, true)).toEqual([[], legs[1]]);
+  });
+  it('laisse tout modifiable hors du mode retour', () => {
+    expect(editableLegs(points, legs, false)).toBe(legs);
   });
 });
