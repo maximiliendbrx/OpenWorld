@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { calculateRoute, clearRouteCache, resetRoutingPace, routeKey, continuousSegments, createGpx, majorRoadDistance, routingTuning, type Point } from './routing';
+import { describe, afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { calculateRoute, clearRouteCache, resetRoutingPace, routeKey, continuousSegments, createGpx, majorRoadDistance, routingTuning, type Point, returnSegments } from './routing';
 import { compactRoute } from './compact';
 import { readDraft, writeDraft, type Snapshot } from './storage';
 beforeEach(() => { clearRouteCache(); routingTuning.retryBaseMs = 0; routingTuning.rateLimitBaseMs = 0; routingTuning.minGapMs = 0; resetRoutingPace(); });
@@ -305,4 +305,17 @@ it('ralentit et patiente quand le service public refuse les rafales (403 « retr
   const route = await calculateRoute(points.slice(0, 2), 'road', new AbortController().signal);
   expect(route.distance).toBe(500);
   expect(n).toBe(4);
+});
+
+describe('portions du mode retour', () => {
+  const point = (id: string, isReturn?: boolean) => ({ id, lat: 45, lng: 6, ...(isReturn ? { isReturn } : {}) });
+  const legs: [number, number][][] = [[[45, 6], [45, 6.1]], [[45, 6.1], [45, 6.2]], [[45, 6.2], [45, 6.3]], [], [[45, 6.4], [45, 6.5]]];
+  it('ne retient que les portions qui arrivent à un point du retour', () => {
+    const points = [point('a'), point('b'), point('c', true), point('d', true), point('e'), point('f', true)];
+    expect(returnSegments(points, { coordinates: [], legs, distance: 0 })).toEqual([[[45, 6.1], [45, 6.2], [45, 6.3]], [[45, 6.4], [45, 6.5]]]);
+  });
+  it('ne colore rien sur un parcours tracé sans le mode retour', () => {
+    const points = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => point(id));
+    expect(returnSegments(points, { coordinates: [], legs, distance: 0 })).toEqual([]);
+  });
 });

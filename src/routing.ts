@@ -1,4 +1,5 @@
-export type Point = { id: string; lat: number; lng: number; closesLoop?: boolean; startsNewStage?: boolean; stageSourceId?: string };
+/** `isReturn` : la portion qui arrive à ce point a été tracée en mode retour. */
+export type Point = { id: string; lat: number; lng: number; closesLoop?: boolean; startsNewStage?: boolean; stageSourceId?: string; isReturn?: boolean };
 export type Activity = 'road' | 'gravel' | 'mtb';
 /** Nombre maximal de points de passage (départ et arrivée compris) pour un parcours. */
 export const MAX_POINTS = 1000;
@@ -16,6 +17,17 @@ export function continuousSegments(route: Route): [number, number][][] {
     for (const coordinate of current.length ? leg.slice(1) : leg) current.push(coordinate);
   });
   return groups.filter(group => group.length >= 2);
+}
+/** Portions tracées en mode retour, regroupées en lignes continues. `route.legs[i]` relie `points[i]` à `points[i + 1]`. */
+export function returnSegments(points: Point[], route: Route): [number, number][][] {
+  const groups: [number, number][][] = [];
+  let current: [number, number][] = [];
+  route.legs.forEach((leg, i) => {
+    if (leg.length && points[i + 1]?.isReturn) { for (const coordinate of current.length ? leg.slice(1) : leg) current.push(coordinate); }
+    else if (current.length) { groups.push(current); current = []; }
+  });
+  if (current.length) groups.push(current);
+  return groups;
 }
 /** Reconstruit les coordonnées et altitudes continues à partir des portions (le premier point d'une portion répète le dernier de la précédente). */
 export function joinLegs(legs: [number, number][][], legElevations?: (number | null)[][]): { coordinates: [number, number][]; elevations: (number | null)[] } {
