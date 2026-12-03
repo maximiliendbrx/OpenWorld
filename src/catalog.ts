@@ -1,12 +1,17 @@
 import { compactRoute } from './compact';
 import { importGpx } from './gpx';
+import { readKmzContent, type LinePoint } from './kmz';
+import { MAX_COLLECTION_POINTS, isLibraryPoint, pointsFromImport, type Collection, type LibraryPoint } from './library';
 import { routeKey, type Activity, type Route } from './routing';
 import { isSnapshot, normalizeSnapshot, type SavedRoute, type Snapshot } from './storage';
 
-/** Bibliothèque de parcours connus : des dossiers imbriqués contenant des parcours que seuls les administrateurs modifient. */
+/** Bibliothèque : des dossiers imbriqués contenant des parcours et des listes de points que seuls les administrateurs publient. */
 export type CatalogFolder = { id: string; parentId: string | null; name: string };
 export type CatalogRoute = { id: string; folderId: string | null; name: string; activity: Activity; distance: number; ascent: number | null; stages: number };
 export type CatalogEntry = { name: string; activity: Activity; distance: number; ascent: number | null; stages: number; snapshot: Snapshot };
+export type CatalogList = { id: string; folderId: string | null; name: string; count: number; icons: string };
+export type CatalogListEntry = { name: string; count: number; icons: string; points: LibraryPoint[] };
+type Filed = { folderId: string | null };
 
 /** Points de tracé conservés par parcours publié (assez pour suivre fidèlement une étape de plus de 200 km). */
 const GEOMETRY_BUDGET = 40_000;
@@ -14,7 +19,7 @@ export const MAX_NAME = 100;
 
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'fr', { numeric: true, sensitivity: 'base' });
 export const childFolders = (folders: CatalogFolder[], parentId: string | null) => folders.filter(f => f.parentId === parentId).sort(byName);
-export const folderRoutes = (routes: CatalogRoute[], folderId: string | null) => routes.filter(r => r.folderId === folderId).sort(byName);
+export const folderItems = <T extends Filed & { name: string }>(items: T[], folderId: string | null) => items.filter(item => item.folderId === folderId).sort(byName);
 
 /** Chemin de la racine jusqu’au dossier (vide pour la racine). */
 export function folderPath(folders: CatalogFolder[], id: string | null): CatalogFolder[] {
@@ -37,12 +42,13 @@ export function subtree(folders: CatalogFolder[], id: string): Set<string> {
   return ids;
 }
 
-export function routeCount(folders: CatalogFolder[], routes: CatalogRoute[], id: string): number {
+/** Nombre d’éléments dans le dossier et ses sous-dossiers. */
+export function itemCount(folders: CatalogFolder[], items: Filed[], id: string): number {
   const ids = subtree(folders, id);
-  return routes.filter(r => r.folderId && ids.has(r.folderId)).length;
+  return items.filter(item => item.folderId && ids.has(item.folderId)).length;
 }
 
-export const isEmptyFolder = (folders: CatalogFolder[], routes: CatalogRoute[], id: string) => !folders.some(f => f.parentId === id) && !routes.some(r => r.folderId === id);
+export const isEmptyFolder = (folders: CatalogFolder[], items: Filed[], id: string) => !folders.some(f => f.parentId === id) && !items.some(item => item.folderId === id);
 
 /** Destinations possibles, dans l’ordre de l’arborescence. Un dossier déplacé ne peut pas aller dans sa propre branche. */
 export function destinations(folders: CatalogFolder[], movingFolderId?: string): { id: string | null; label: string; depth: number }[] {
@@ -79,8 +85,45 @@ export function catalogEntry(snapshot: Snapshot, name: string): CatalogEntry | n
 export function entryFromGpx(xml: string, fileName: string, activity: Activity): CatalogEntry {
   const imported = importGpx(xml, fileName.replace(/\.gpx$/i, '') || 'Parcours importé');
   const entry = catalogEntry({ version: 1, name: imported.name, activity, points: imported.points, boundaries: imported.boundaries, cached: { activity, points: imported.points, key: routeKey(activity, imported.points), route: imported.route } }, imported.name);
-  if (!entry) throw new Error('Ce GPX ne contient pas de tracé exploitable.');
+  if (!entry) throw new Error('Ce fichier ne contient pas de tracé exploitable.');
   return entry;
+}
+
+/** Prépare une liste de points pour la publication. `null` si elle est vide ou trop longue. */
+export function listEntry(points: LibraryPoint[], name: string): CatalogListEntry | null {
+  if (!points.length || points.length > MAX_COLLECTION_POINTS) return null;
+  return { name: (name.trim() || 'Sans nom').slice(0, MAX_NAME), count: points.length, icons: [...new Set(points.map(p => p.icon))].slice(0, 5).join(' '), points: points.map(({ id, name, description, lat, lng, icon }) => ({ id, name, lat, lng, icon, ...(description ? { description } : {}) })) };
+}
+
+const escapeXml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const linesToGpx = (lines: LinePoint[][], name: string) => `<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${escapeXml(name)}</name>${lines.map(line => `<trkseg>${line.map(p => `<trkpt lat="${p.lat}" lon="${p.lng}">${p.elevation === null ? '' : `<ele>${p.elevation}</ele>`}</trkpt>`).join('')}</trkseg>`).join('')}</trk></gpx>`;
+
+/**
+ * Ce qu’un fichier ajoute à la bibliothèque : un GPX donne un parcours ; un KMZ ou KML donne un parcours s’il contient
+ * un tracé, une liste de points s’il contient des repères, ou les deux.
+ */
+export function entriesFromFile(bytes: Uint8Array, fileName: string, activity: Activity, makeId: () => string = () => crypto.randomUUID()): { route?: CatalogEntry; list?: CatalogListEntry } {
+  if (!/\.(kmz|kml)$/i.test(fileName)) return { route: entryFromGpx(new TextDecoder().decode(bytes), fileName, activity) };
+  const { points, lines } = readKmzContent(bytes, makeId);
+  const name = fileName.replace(/\.(kmz|kml)$/i, '').replace(/_+/g, ' ').trim().slice(0, MAX_NAME) || 'Sans nom';
+  if (!points.length && !lines.length) throw new Error('Ce fichier ne contient ni tracé ni point.');
+  if (lines.length > 25) throw new Error('Ce fichier contient plus de 25 tracés séparés.');
+  if (points.length > MAX_COLLECTION_POINTS) throw new Error(`Ce fichier contient plus de ${MAX_COLLECTION_POINTS} points.`);
+  return {
+    ...(lines.length ? { route: entryFromGpx(linesToGpx(lines, name), `${name}.gpx`, activity) } : {}),
+    ...(points.length ? { list: listEntry(pointsFromImport(points, makeId), name)! } : {}),
+  };
+}
+
+/** Relit une liste de points reçue de la base ; refuse tout contenu mal formé. */
+export function readCatalogPoints(value: unknown): LibraryPoint[] {
+  if (!Array.isArray(value) || !value.length || value.length > MAX_COLLECTION_POINTS || !value.every(isLibraryPoint)) throw new Error('Cette liste est illisible.');
+  return value;
+}
+
+/** Copie personnelle et modifiable d’une liste de la bibliothèque, pour « Mes KMZ ». */
+export function personalList(name: string, points: LibraryPoint[], now: string, makeId: () => string = () => crypto.randomUUID()): Collection {
+  return { id: makeId(), name: name.slice(0, MAX_NAME), updatedAt: now, points: points.map(p => ({ ...p, id: makeId() })) };
 }
 
 /** Relit un parcours reçu de la base ; refuse tout contenu mal formé. */

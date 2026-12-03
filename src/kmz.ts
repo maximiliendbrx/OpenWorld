@@ -20,13 +20,16 @@ function kmlFromBytes(bytes: Uint8Array): string {
 }
 const clean = (text: string | null | undefined, max: number) => (text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
-/** Lit les repères (Placemark de type Point) d'un fichier KMZ ou KML. Les lignes et polygones sont ignorés. */
-export function parseKmz(bytes: Uint8Array, makeId: () => string = () => crypto.randomUUID()): MandatoryPoint[] {
+function kmlDocument(bytes: Uint8Array): Document {
   const xml = kmlFromBytes(bytes);
   if (/<!DOCTYPE/i.test(xml)) throw new Error('Le fichier contient un format XML non pris en charge.');
   let document: Document;
   try { document = new DOMParser().parseFromString(xml, 'application/xml'); } catch { throw new Error('Le fichier KMZ/KML est invalide ou illisible.'); }
   if (document.getElementsByTagName('parsererror').length || document.documentElement?.localName !== 'kml') throw new Error('Le fichier KMZ/KML est invalide ou illisible.');
+  return document;
+}
+
+function pointsOf(document: Document, makeId: () => string): MandatoryPoint[] {
   const result: MandatoryPoint[] = [];
   for (const placemark of Array.from(document.getElementsByTagNameNS('*', 'Placemark'))) {
     const coordinates = Array.from(placemark.getElementsByTagNameNS('*', 'Point'))[0]?.getElementsByTagNameNS('*', 'coordinates')[0]?.textContent;
@@ -45,8 +48,44 @@ export function parseKmz(bytes: Uint8Array, makeId: () => string = () => crypto.
     result.push(point);
     if (result.length > MAX_MANDATORY) throw new Error(`Ce fichier contient plus de ${MAX_MANDATORY} points.`);
   }
+  return result;
+}
+
+/** Lit les repères (Placemark de type Point) d'un fichier KMZ ou KML. Les lignes et polygones sont ignorés. */
+export function parseKmz(bytes: Uint8Array, makeId: () => string = () => crypto.randomUUID()): MandatoryPoint[] {
+  const result = pointsOf(kmlDocument(bytes), makeId);
   if (!result.length) throw new Error('Aucun point trouvé dans ce fichier. Seuls les repères (points) sont importés, pas les lignes ni les zones.');
   return result;
+}
+
+export type LinePoint = { lat: number; lng: number; elevation: number | null };
+const validLinePoint = ([lng, lat, alt]: number[]): LinePoint | null => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng, elevation: Number.isFinite(alt) ? alt : null } : null;
+/** Deux morceaux de ligne qui se suivent à moins de 100 m environ forment un seul tracé. */
+const touches = (a: LinePoint, b: LinePoint) => Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180)) * 111_320 < 100;
+
+function linesOf(document: Document): LinePoint[][] {
+  const elements = (parent: Element | Document, name: string) => Array.from(parent.getElementsByTagNameNS('*', name));
+  const raw: number[][][] = [
+    ...elements(document, 'LineString').map(line => (elements(line, 'coordinates')[0]?.textContent ?? '').trim().split(/\s+/).map(tuple => tuple.split(',').map(v => v ? Number(v) : NaN))),
+    ...elements(document, 'Track').map(track => elements(track, 'coord').map(coord => (coord.textContent ?? '').trim().split(/\s+/).map(Number))),
+  ];
+  const lines: LinePoint[][] = [];
+  for (const tuples of raw) {
+    const line = tuples.map(validLinePoint).filter((p): p is LinePoint => p !== null);
+    if (line.length < 2) continue;
+    const previous = lines[lines.length - 1];
+    if (previous && touches(previous[previous.length - 1], line[0])) { for (let i = 1; i < line.length; i++) previous.push(line[i]); }
+    else lines.push(line);
+  }
+  // Un KML « posé au sol » donne une altitude nulle partout : ce n’est pas un dénivelé.
+  if (lines.every(line => line.every(p => !p.elevation))) for (const line of lines) for (const p of line) p.elevation = null;
+  return lines;
+}
+
+/** Tout ce qu’un fichier KMZ ou KML contient d’exploitable : repères et tracés. */
+export function readKmzContent(bytes: Uint8Array, makeId: () => string = () => crypto.randomUUID()): { points: MandatoryPoint[]; lines: LinePoint[][] } {
+  const document = kmlDocument(bytes);
+  return { points: pointsOf(document, makeId), lines: linesOf(document) };
 }
 
 /** Pour chaque point obligatoire : le tracé passe-t-il à moins de `tolerance` mètres ? */

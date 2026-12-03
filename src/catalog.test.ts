@@ -1,6 +1,8 @@
 import { DOMParser as XmlParser } from '@xmldom/xmldom';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { catalogEntry, childFolders, destinations, entryFromGpx, folderPath, isEmptyFolder, personalCopy, readCatalogSnapshot, routeCount, subtree, type CatalogFolder, type CatalogRoute } from './catalog';
+import { strToU8, zipSync } from 'fflate';
+import { catalogEntry, childFolders, destinations, entriesFromFile, entryFromGpx, folderPath, isEmptyFolder, itemCount, listEntry, personalCopy, personalList, readCatalogPoints, readCatalogSnapshot, subtree, type CatalogFolder, type CatalogRoute } from './catalog';
+import { isCollection } from './library';
 import { createGpx } from './routing';
 import { readSaved, writeSaved } from './storage';
 
@@ -26,7 +28,7 @@ describe('dossiers de la bibliothèque', () => {
   it('donne le chemin, la branche, le nombre de parcours et la vacuité', () => {
     expect(folderPath(folders, 'e2').map(f => f.id)).toEqual(['tour', 'y26', 'e2']);
     expect([...subtree(folders, 'tour')].sort()).toEqual(['e10', 'e2', 'tour', 'y26']);
-    expect(routeCount(folders, routes, 'tour')).toBe(2);
+    expect(itemCount(folders, routes, 'tour')).toBe(2);
     expect(isEmptyFolder(folders, routes, 'e10')).toBe(true);
     expect(isEmptyFolder(folders, routes, 'e2')).toBe(false);
     expect(isEmptyFolder(folders, routes, 'tour')).toBe(false);
@@ -81,5 +83,48 @@ describe('parcours de la bibliothèque', () => {
     writeSaved(storage, [copy]);
     expect(readSaved(storage)[0].snapshot.savedId).toBe('nouveau');
     expect(readSaved(storage)[0].snapshot.cached?.route.coordinates.length).toBeGreaterThan(2);
+  });
+});
+
+const kml = (body: string) => `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${body}</Document></kml>`;
+const kmz = (body: string) => zipSync({ 'doc.kml': strToU8(kml(body)) });
+const mark = '<Placemark><name>Col du Galibier</name><description>2642 m</description><Point><coordinates>6.4078,45.0642,2642</coordinates></Point></Placemark>';
+const line = (from: number, count: number, altitude: (i: number) => number) => `<Placemark><LineString><coordinates>${Array.from({ length: count }, (_, i) => `${6 + (i % 2) * 0.0005},${(from + i * 0.002).toFixed(4)},${altitude(i)}`).join(' ')}</coordinates></LineString></Placemark>`;
+let counter = 0;
+const nextId = () => `n${counter++}`;
+
+describe('fichiers KMZ de la bibliothèque', () => {
+  it('fait une liste de points d’un KMZ de repères, relue à l’identique', () => {
+    const { route, list } = entriesFromFile(kmz(mark), 'Cols_des_Alpes.kmz', 'road', nextId);
+    expect(route).toBeUndefined();
+    expect(list).toMatchObject({ name: 'Cols des Alpes', count: 1, icons: '🏔️' });
+    expect(readCatalogPoints(JSON.parse(JSON.stringify(list!.points)))).toEqual(list!.points);
+  });
+  it('fait un parcours des lignes, en recollant les morceaux qui se suivent', () => {
+    const { route, list } = entriesFromFile(kmz(line(45, 30, i => 100 + i) + line(45.058, 30, i => 129 + i)), 'Étape 3.kmz', 'road', nextId);
+    expect(list).toBeUndefined();
+    expect(route).toMatchObject({ name: 'Étape 3', stages: 1, ascent: 58 });
+    expect(route!.distance).toBeGreaterThan(10_000);
+  });
+  it('donne les deux quand le fichier contient les deux, et sépare les lignes éloignées en étapes', () => {
+    const { route, list } = entriesFromFile(strToU8(kml(mark + line(45, 20, () => 0) + line(46, 20, () => 0))), 'Tour.kml', 'gravel', nextId);
+    expect(route).toMatchObject({ stages: 2, ascent: null });
+    expect(list!.count).toBe(1);
+  });
+  it('lit aussi un GPX, et refuse un fichier sans contenu', () => {
+    expect(entriesFromFile(strToU8(gpx()), 'a.gpx', 'road').route!.name).toBe('Étape 1');
+    expect(() => entriesFromFile(kmz(''), 'vide.kmz', 'road')).toThrow('ni tracé ni point');
+    expect(() => readCatalogPoints([{ id: 'x' }])).toThrow('illisible');
+    expect(listEntry([], 'vide')).toBeNull();
+  });
+  it('produit une copie personnelle valable pour « Mes KMZ », avec ses propres identifiants', () => {
+    const { list } = entriesFromFile(kmz(mark), 'Cols.kmz', 'road', nextId);
+    const copy = personalList('Cols', list!.points, '2026-12-03T10:00:00.000Z', nextId);
+    expect(isCollection(copy)).toBe(true);
+    expect(copy.points[0].id).not.toBe(list!.points[0].id);
+    expect(copy.points[0].name).toBe('Col du Galibier');
+  });
+  it('compte les listes pour décider si un dossier est vide', () => {
+    expect(isEmptyFolder(folders, [...routes, { folderId: 'e10' }], 'e10')).toBe(false);
   });
 });

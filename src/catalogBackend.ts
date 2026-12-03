@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import type { CatalogEntry, CatalogFolder, CatalogRoute } from './catalog';
+import type { CatalogEntry, CatalogFolder, CatalogList, CatalogListEntry, CatalogRoute } from './catalog';
 
 const PAGE = 1000;
 type Row = Record<string, any>;
@@ -27,14 +27,16 @@ export async function isCatalogAdmin(userId: string): Promise<boolean> {
   return !error && Boolean(data);
 }
 
-export async function listCatalog(): Promise<{ folders: CatalogFolder[]; routes: CatalogRoute[] }> {
-  const [folders, routes] = await Promise.all([
+export async function listCatalog(): Promise<{ folders: CatalogFolder[]; routes: CatalogRoute[]; lists: CatalogList[] }> {
+  const [folders, routes, lists] = await Promise.all([
     readAll('openworld_catalog_folders', 'id,parent_id,name'),
     readAll('openworld_catalog_routes', 'id,folder_id,name,activity,distance_m,ascent_m,stages'),
+    readAll('openworld_catalog_lists', 'id,folder_id,name,point_count,icons'),
   ]);
   return {
     folders: folders.map(f => ({ id: f.id, parentId: f.parent_id, name: f.name })),
     routes: routes.map(r => ({ id: r.id, folderId: r.folder_id, name: r.name, activity: r.activity, distance: r.distance_m, ascent: r.ascent_m, stages: r.stages })),
+    lists: lists.map(l => ({ id: l.id, folderId: l.folder_id, name: l.name, count: l.point_count, icons: l.icons })),
   };
 }
 
@@ -53,3 +55,14 @@ export const publishRoute = (folderId: string | null, entry: CatalogEntry) => ch
 export const renameRoute = (id: string, name: string) => changed(supabase.from('openworld_catalog_routes').update({ name }).eq('id', id).select('id'));
 export const moveRoute = (id: string, folderId: string | null) => changed(supabase.from('openworld_catalog_routes').update({ folder_id: folderId }).eq('id', id).select('id'));
 export const deleteRoute = (id: string) => changed(supabase.from('openworld_catalog_routes').delete().eq('id', id).select('id'));
+
+export async function readCatalogList(id: string): Promise<unknown> {
+  const { data, error } = await supabase.from('openworld_catalog_lists').select('points').eq('id', id).single();
+  if (error) throw error;
+  return data.points;
+}
+
+export const publishList = (folderId: string | null, entry: CatalogListEntry) => changed(supabase.from('openworld_catalog_lists').insert({ folder_id: folderId, name: entry.name, point_count: entry.count, icons: entry.icons, points: entry.points }).select('id'));
+export const renameList = (id: string, name: string) => changed(supabase.from('openworld_catalog_lists').update({ name }).eq('id', id).select('id'));
+export const moveList = (id: string, folderId: string | null) => changed(supabase.from('openworld_catalog_lists').update({ folder_id: folderId }).eq('id', id).select('id'));
+export const deleteList = (id: string) => changed(supabase.from('openworld_catalog_lists').delete().eq('id', id).select('id'));

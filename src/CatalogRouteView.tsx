@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import L from 'leaflet';
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip } from 'react-leaflet';
-import { ArrowLeft, Copy, Download, LoaderCircle, Lock, Pencil } from 'lucide-react';
+import { ArrowLeft, Download, LoaderCircle, Lock, Pencil } from 'lucide-react';
 import { readCatalogSnapshot, type CatalogRoute } from './catalog';
 import { readCatalogRoute } from './catalogBackend';
 import ElevationProfile from './ElevationProfile';
@@ -9,17 +9,16 @@ import LatinBaseLayer from './LatinBaseLayer';
 import { ActivityIcon } from './NewRouteModal';
 import RouteLines from './RouteLines';
 import { createGpx, routeSections } from './routing';
-import type { SavedRoute, Snapshot } from './storage';
+import type { Snapshot } from './storage';
 
 export const activityLabel = (activity: CatalogRoute['activity']) => activity === 'road' ? 'Route' : activity === 'gravel' ? 'Gravel' : 'VTT';
 export const kilometres = (metres: number) => (metres / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 
-/** Un parcours de la bibliothèque, en lecture seule : carte, profil, téléchargement et copie personnelle. */
-export default function CatalogRouteView({ item, onBack, onCopy, onOpenCopy }: { item: CatalogRoute; onBack: () => void; onCopy: (snapshot: Snapshot) => SavedRoute; onOpenCopy: (entry: SavedRoute) => void }) {
+/** Un parcours de la bibliothèque : l’original se consulte et se télécharge ; « Modifier » travaille sur une copie. */
+export default function CatalogRouteView({ item, onBack, onEdit }: { item: CatalogRoute; onBack: () => void; onEdit: (snapshot: Snapshot) => void }) {
   const [snapshot, setSnapshot] = useState<ReturnType<typeof readCatalogSnapshot> | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [copy, setCopy] = useState<SavedRoute | null>(null);
   const [copyError, setCopyError] = useState('');
   const [hover, setHover] = useState<[number, number] | null>(null);
   const [selected, setSelected] = useState<[number, number][] | null>(null);
@@ -40,10 +39,10 @@ export default function CatalogRouteView({ item, onBack, onCopy, onOpenCopy }: {
     const url = URL.createObjectURL(new Blob([createGpx(route, item.name)], { type: 'application/gpx+xml' }));
     const link = document.createElement('a'); link.href = url; link.download = `${item.name.replace(/[^a-zA-Z0-9à-ÿ_-]+/g, '-').slice(0, 70) || 'horizonsgpx'}.gpx`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const duplicate = () => {
+  const edit = () => {
     if (!snapshot) return;
     setCopyError('');
-    try { setCopy(onCopy({ ...snapshot, name: item.name })); }
+    try { onEdit({ ...snapshot, name: item.name }); }
     catch (e) { setCopyError(e instanceof Error ? e.message : 'Copie impossible.'); }
   };
   return <div className="home-inner catalog-view">
@@ -65,13 +64,11 @@ export default function CatalogRouteView({ item, onBack, onCopy, onOpenCopy }: {
           <ElevationProfile route={route} onHover={setHover} onSelect={setSelected}/>
         </div>
         <div className="catalog-actions">
-          {copy ? <button type="button" className="catalog-primary" onClick={() => onOpenCopy(copy)}><Pencil size={16}/> Ouvrir ma copie</button>
-            : <button type="button" className="catalog-primary" onClick={duplicate}><Copy size={16}/> Copier dans mes parcours</button>}
+          <button type="button" className="catalog-primary" onClick={edit}><Pencil size={16}/> Modifier dans mes parcours</button>
           <button type="button" className="catalog-button" onClick={download}><Download size={16}/> Télécharger le GPX</button>
         </div>
-        {copy && <p className="catalog-notice" role="status">Copié dans « Mes parcours ».</p>}
         {copyError && <p className="catalog-error" role="alert">{copyError}</p>}
-        <p className="catalog-lock"><Lock size={13}/> Ce parcours de la bibliothèque n’est pas modifiable. Copiez-le pour l’adapter à votre sortie.</p>
+        <p className="catalog-lock"><Lock size={13}/> L’original reste intact : « Modifier » en enregistre une copie dans « Mes parcours ».</p>
       </>}
   </div>;
 }

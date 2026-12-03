@@ -210,6 +210,14 @@ nav .nav-link{white-space:nowrap}
 .catalog-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .catalog-lock{display:flex;align-items:center;gap:8px;font-size:12px;color:#8a9a8c;margin:16px 0 0}
 .catalog-lock svg{flex-shrink:0}
+.catalog-points{list-style:none;margin:20px 0 0;padding:0;background:#fff;border:1px solid #dfe8db;border-radius:12px;overflow:hidden}
+.catalog-points li+li{border-top:1px solid #edf2e9}
+.catalog-points button{width:100%;display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border:0;background:none;text-align:left}
+.catalog-points button:hover{background:#f7f9f4}
+.catalog-points button>span:last-child{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+.catalog-points strong{font-size:14px}
+.catalog-points small{font-size:12px;color:#687b6c;line-height:1.5}
+.catalog-emoji{font-size:20px;line-height:1.2;flex-shrink:0}
 @media(max-width:700px){.home-catalog{padding:14px}.catalog-actions>button,.catalog-admin>button{flex:1 1 100%}.catalog-map .map{height:52vh}}
 /* En-tête : le lien « Bibliothèque » doit tenir sur les écrans moyens. */
 @media(min-width:521px) and (max-width:1240px){header{gap:22px;padding:0 18px}header nav{gap:18px}header nav button{white-space:nowrap}header .report-button span{display:none}}

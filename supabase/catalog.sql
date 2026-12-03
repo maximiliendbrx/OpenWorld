@@ -1,4 +1,4 @@
--- HorizonsGPX : bibliothèque de parcours connus (dossiers et parcours), lisible par tous les comptes,
+-- HorizonsGPX : bibliothèque (dossiers, parcours et listes de points KMZ), lisible par tous les comptes,
 -- modifiable uniquement par les administrateurs. À exécuter dans le SQL Editor Supabase. Ce script est rejouable.
 begin;
 
@@ -35,6 +35,17 @@ create table if not exists public.openworld_catalog_routes (
   created_at timestamptz not null default now()
 );
 create index if not exists openworld_catalog_routes_folder on public.openworld_catalog_routes (folder_id);
+
+create table if not exists public.openworld_catalog_lists (
+  id uuid primary key default gen_random_uuid(),
+  folder_id uuid references public.openworld_catalog_folders(id) on delete restrict,
+  name text not null check (char_length(btrim(name)) between 1 and 100),
+  point_count integer not null check (point_count between 1 and 2000),
+  icons text not null default '' check (char_length(icons) <= 100),
+  points jsonb not null check (jsonb_typeof(points) = 'array' and octet_length(points::text) < 6000000),
+  created_at timestamptz not null default now()
+);
+create index if not exists openworld_catalog_lists_folder on public.openworld_catalog_lists (folder_id);
 
 -- Un dossier ne peut pas être rangé dans lui-même ni dans l’un de ses sous-dossiers.
 create or replace function public.openworld_catalog_no_cycle() returns trigger
@@ -88,6 +99,22 @@ create policy openworld_catalog_routes_update on public.openworld_catalog_routes
   with check (exists (select 1 from public.openworld_admins a where a.user_id = (select auth.uid())));
 drop policy if exists openworld_catalog_routes_delete on public.openworld_catalog_routes;
 create policy openworld_catalog_routes_delete on public.openworld_catalog_routes for delete to authenticated
+  using (exists (select 1 from public.openworld_admins a where a.user_id = (select auth.uid())));
+
+alter table public.openworld_catalog_lists enable row level security;
+revoke all on public.openworld_catalog_lists from public, anon, authenticated;
+grant select, insert, update, delete on public.openworld_catalog_lists to authenticated;
+drop policy if exists openworld_catalog_lists_read on public.openworld_catalog_lists;
+create policy openworld_catalog_lists_read on public.openworld_catalog_lists for select to authenticated using (true);
+drop policy if exists openworld_catalog_lists_insert on public.openworld_catalog_lists;
+create policy openworld_catalog_lists_insert on public.openworld_catalog_lists for insert to authenticated
+  with check (exists (select 1 from public.openworld_admins a where a.user_id = (select auth.uid())));
+drop policy if exists openworld_catalog_lists_update on public.openworld_catalog_lists;
+create policy openworld_catalog_lists_update on public.openworld_catalog_lists for update to authenticated
+  using (exists (select 1 from public.openworld_admins a where a.user_id = (select auth.uid())))
+  with check (exists (select 1 from public.openworld_admins a where a.user_id = (select auth.uid())));
+drop policy if exists openworld_catalog_lists_delete on public.openworld_catalog_lists;
+create policy openworld_catalog_lists_delete on public.openworld_catalog_lists for delete to authenticated
   using (exists (select 1 from public.openworld_admins a where a.user_id = (select auth.uid())));
 
 commit;

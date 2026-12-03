@@ -37,7 +37,7 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
         <button className="home-new" onClick={onNew}><Plus size={18}/> {routes.length || draft ? 'Nouveau tracé' : 'Créer mon premier parcours'}</button>
       </section>
       {draft && <section className="home-draft"><div><span className="home-chip">Brouillon en cours</span><strong>{draft.name || 'Sans nom'}</strong><small><ActivityIcon activity={draft.activity} size={14}/> {label(draft.activity)} · {draft.points} point{draft.points > 1 ? 's' : ''}</small></div><button className="home-resume" onClick={onResume}><Pencil size={15}/> Reprendre <ArrowRight size={15}/></button></section>}
-      <button type="button" className="home-catalog" onClick={onCatalog}><span className="home-catalog-icon"><Library size={22}/></span><span><strong>Bibliothèque de parcours</strong><small>Des parcours connus, classés par dossiers, à consulter ou copier.</small></span><ArrowRight size={18}/></button>
+      <button type="button" className="home-catalog" onClick={onCatalog}><span className="home-catalog-icon"><Library size={22}/></span><span><strong>Bibliothèque de parcours</strong><small>Parcours et listes de points (KMZ) classés par dossiers, à télécharger ou modifier.</small></span><ArrowRight size={18}/></button>
       {favorites.length > 0 && <section className="home-favorites" aria-label="Favoris">
         <div className="home-routes-head"><h2><Star size={18}/> Favoris</h2><span>{favorites.length} parcours</span></div>
         {grid(favorites)}

@@ -15,11 +15,12 @@ import ElevationProfile from './ElevationProfile';
 import LatinBaseLayer from './LatinBaseLayer';
 import { visitedPoints, MAX_MANDATORY, type MandatoryPoint } from './kmz';
 import PointLibrary from './PointLibrary';
-import { DEFAULT_ICON, readLibrary, writeLibrary, MAX_COLLECTION_POINTS, type Collection, type LibraryPoint, LIBRARY_KEY } from './library';
+import { poiIcon } from './poiIcon';
+import { DEFAULT_ICON, readLibrary, writeLibrary, MAX_COLLECTIONS, MAX_LIBRARY_POINTS, MAX_COLLECTION_POINTS, type Collection, type LibraryPoint, LIBRARY_KEY } from './library';
 import NewRouteModal, { ActivityIcon } from './NewRouteModal';
 import HomeScreen from './HomeScreen';
 import CatalogScreen from './CatalogScreen';
-import { personalCopy } from './catalog';
+import { personalCopy, personalList } from './catalog';
 import RouteLines from './RouteLines';
 import ConfirmDialog from './ConfirmDialog';
 import MessageDialog from './MessageDialog';
@@ -53,17 +54,6 @@ function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
   useEffect(() => { onZoom(map.getZoom()); }, [map]);
   return null;
 }
-const poiIcons = new Map<string, L.DivIcon>();
-const poiIcon = (emoji: string, zoom: number) => {
-  const size = zoom >= 13 ? 34 : zoom >= 10 ? 28 : 22, key = `${emoji}:${size}`;
-  let icon = poiIcons.get(key);
-  if (!icon) {
-    const safe = emoji.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    icon = L.divIcon({ className: 'poi', html: `<span style="font-size:${Math.round(size * 0.55)}px">${safe}</span>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
-    poiIcons.set(key, icon);
-  }
-  return icon;
-};
 function LibraryMarkers({ collections, zoom, onAdd, onEdit, onMove }: { collections: Collection[]; zoom: number; onAdd: (lat: number, lng: number) => void; onEdit: (collectionId: string, pointId: string) => void; onMove: (collectionId: string, pointId: string, lat: number, lng: number) => void }) {
   const map = useMap();
   const [bounds, setBounds] = useState(() => map.getBounds());
@@ -265,6 +255,17 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     try { writeSaved(storage, next); } catch { throw new Error('Copie impossible : le stockage de ce navigateur est plein ou indisponible.'); }
     savedRoutesRef.current = next; setSavedRoutes(next);
     return entry;
+  };
+  /** Ajoute à « Mes KMZ » une copie modifiable d’une liste de la bibliothèque, puis l’ouvre. */
+  const copyListFromCatalog = (listName: string, points: LibraryPoint[]) => {
+    const current = readLibrary(storage);
+    if (current.length >= MAX_COLLECTIONS) throw new Error(`Vous avez atteint la limite de ${MAX_COLLECTIONS} listes dans « Mes KMZ ».`);
+    if (current.reduce((sum, c) => sum + c.points.length, points.length) > MAX_LIBRARY_POINTS) throw new Error(`« Mes KMZ » est limité à ${MAX_LIBRARY_POINTS} points au total.`);
+    const copy = personalList(listName, points, new Date().toISOString());
+    const next = [copy, ...current];
+    try { writeLibrary(storage, next); } catch { throw new Error('Copie impossible : le stockage de ce navigateur est plein ou indisponible.'); }
+    setLibrary(next); setView('home'); window.scrollTo(0, 0);
+    setEditPoint(null); setLibraryTarget(copy.id); setLibraryOpen(true);
   };
   const refreshLists = () => { const saved = readSaved(storage); savedRoutesRef.current = saved; setSavedRoutes(saved); setLibrary(readLibrary(storage)); };
   useEffect(() => { if (externalChange) refreshLists(); }, [externalChange]);
@@ -559,7 +560,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   };
   return <div className="app">
     <header><a className="brand" href="./" onClick={e => { e.preventDefault(); goHome(); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={view === 'home' ? 'nav-link nav-current' : 'nav-link'} onClick={() => goHome()}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button className={view === 'catalog' ? 'nav-link nav-current' : 'nav-link'} onClick={openCatalog}>Bibliothèque</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); saveCurrent(); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
-    {view === 'catalog' ? <CatalogScreen userId={userId} saved={savedRoutes} onHome={goHome} onCopy={copyFromCatalog} onOpenCopy={openSaved}/> : home ? <HomeScreen onCatalog={openCatalog} firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSaved} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
+    {view === 'catalog' ? <CatalogScreen userId={userId} saved={savedRoutes} library={library} onHome={goHome} onEditRoute={source => openSaved(copyFromCatalog(source))} onEditList={copyListFromCatalog}/> : home ? <HomeScreen onCatalog={openCatalog} firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSaved} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
       <aside className="sidebar">
         <div className="intro"><label className="name-label" htmlFor="route-name">Nom du parcours</label><input id="route-name" className="route-name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
           <div className="route-stats" aria-live="polite"><div className="stat-card"><span>{selectedStage === null ? 'Distance totale' : `Distance étape ${selectedStage + 1}`}</span><strong>{route ? (route.distance / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'} <small>km</small></strong></div><div className="stat-card"><span>Dénivelé positif</span><strong>{route && elevation?.route === route && elevation.ascent !== null ? `+${elevation.ascent.toLocaleString('fr-FR')}` : '—'} <small>m</small></strong><small>{route && elevation?.route === route && elevation.failed ? 'Altitude indisponible' : route && (elevation?.route !== route || elevation.ascent === null) ? 'Calcul…' : route ? 'Estimation' : 'En attente'}</small></div></div>
