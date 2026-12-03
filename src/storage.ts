@@ -32,7 +32,7 @@ function matchesCachedKey(cache: CachedRoute): boolean {
 }
 /** Budgets de points de géométrie conservés par parcours dans le stockage (le navigateur n'offre qu'environ 5 Mo). */
 const DRAFT_GEOMETRY_BUDGET = 40_000, SAVED_GEOMETRY_BUDGET = 15_000;
-function normalizeSnapshot(snapshot: Snapshot): Snapshot {
+export function normalizeSnapshot(snapshot: Snapshot): Snapshot {
   const cached = snapshot.cached;
   if (!cached) return snapshot;
   const route = cached.route.coordinates.length ? cached.route : { ...cached.route, ...joinLegs(cached.route.legs, cached.route.legElevations) };

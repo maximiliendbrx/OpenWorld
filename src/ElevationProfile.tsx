@@ -54,7 +54,7 @@ export function climb(samples: Sample[], threshold = 2): { up: number; down: num
 const km = (metres: number) => (metres / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const HEIGHT = 100;
 
-export default function ElevationProfile({ route, onHover, onSelect, onRecalculate }: { route: Route | null; onHover: (point: [number, number] | null) => void; onSelect: (path: [number, number][] | null) => void; onRecalculate: () => void }) {
+export default function ElevationProfile({ route, onHover, onSelect, onRecalculate }: { route: Route | null; onHover: (point: [number, number] | null) => void; onSelect: (path: [number, number][] | null) => void; onRecalculate?: () => void }) {
   const full = useMemo(() => route ? buildFull(route) : null, [route]);
   const samples = useMemo(() => full ? downsample(full) : null, [full]);
   const [index, setIndex] = useState<number | null>(null);
@@ -69,7 +69,7 @@ export default function ElevationProfile({ route, onHover, onSelect, onRecalcula
   }, [full, route]);
   useEffect(() => { setSelection(null); onSelect(null); }, [route]);
   if (!route) return <div className="elevation-profile empty"><span>Le profil d’altitude apparaîtra dès que le parcours sera calculé.</span></div>;
-  if (!samples || !full) return <div className="elevation-profile empty"><span>Profil d’altitude indisponible pour ce tracé.</span><button onClick={onRecalculate}>Recalculer le tracé</button></div>;
+  if (!samples || !full) return <div className="elevation-profile empty"><span>Profil d’altitude indisponible pour ce tracé.</span>{onRecalculate && <button onClick={onRecalculate}>Recalculer le tracé</button>}</div>;
   const total = samples[samples.length - 1].d || 1;
   const lows = Math.min(...samples.map(s => s.ele)), highs = Math.max(...samples.map(s => s.ele));
   const floor = Math.floor(lows / 10) * 10, top = Math.max(floor + 20, Math.ceil(highs / 10) * 10);

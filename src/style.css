@@ -160,3 +160,58 @@ nav .nav-link{white-space:nowrap}
 .home-star{position:absolute;right:8px;top:10px;color:#9aa896}
 .home-star:hover{background:#fbf3dd;color:#b37c10}
 .home-star[aria-pressed=true]{color:#d3941a}
+
+/* Bibliothèque de parcours connus */
+.home-catalog{width:100%;display:flex;align-items:center;gap:16px;text-align:left;background:#fff;border:1px solid #dfe8db;border-radius:14px;padding:16px 20px;margin-bottom:34px}
+.home-catalog:hover{border-color:#a9bfa3;box-shadow:0 10px 30px #233d3216}
+.home-catalog>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.home-catalog strong{font-family:Manrope,sans-serif;font-size:17px;letter-spacing:-.3px}
+.home-catalog small{font-size:13px;color:#687b6c;line-height:1.5}
+.home-catalog>svg{flex-shrink:0;color:#8a9a8c}
+.home-catalog-icon,.catalog-folder-icon{width:42px;height:42px;flex-shrink:0;border-radius:11px;background:#f4ecd6;color:#7c6a3a;display:grid;place-items:center}
+.catalog-back{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:#28583e;font-weight:600;font-size:13px;padding:4px 0;margin-bottom:14px}
+.catalog-path{height:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12px;color:#8a9a8c}
+.catalog-path span{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.catalog-path button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:#687b6c;padding:4px 2px;font-size:12px;text-align:left}
+.catalog-path button:hover{color:#28583e;text-decoration:underline}
+.catalog h1{font-size:clamp(26px,4vw,36px);margin:10px 0 8px;overflow-wrap:anywhere}
+.catalog-intro{font-size:15px;line-height:1.7;color:#687b6c;margin:0 0 4px;max-width:600px}
+.catalog-admin{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0;padding:12px;background:#f0f3e9;border:1px dashed #bccdb6;border-radius:12px}
+.catalog-button,.catalog-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 16px;border-radius:8px;font-weight:600;font-size:13px}
+.catalog-button{border:1px solid #bccdb6;background:#fff;color:#28583e}
+.catalog-button:hover:not(:disabled){background:#edf2e9}
+.catalog-primary{border:0;background:#28583e;color:#fff}
+.catalog-primary:hover:not(:disabled){background:#214a34}
+.catalog-grid{margin-top:22px}
+.catalog-grid .home-card strong{padding-right:0}
+.catalog-grid .with-tools .home-card{padding-bottom:52px}
+.catalog-folder{min-height:128px}
+.catalog-tools{position:absolute;right:8px;bottom:8px;display:flex;gap:2px;color:#7b8a7d}
+.catalog-tools .catalog-trash{color:#9a8a7a}
+.catalog-tools .catalog-trash:hover{background:#f8ece6;color:#a23d2e}
+.catalog .home-empty{margin-top:22px}
+.catalog .home-empty svg{vertical-align:-3px;margin-right:6px}
+.catalog-notice{font-size:13px;color:#28583e;background:#edf2e9;border-radius:8px;padding:10px 14px;margin:16px 0 0}
+.catalog-error{font-size:13px;color:#8c472c;background:#fff1eb;border-radius:8px;padding:10px 14px;margin:16px 0 0}
+.catalog-dialog{width:100%;max-width:460px;max-height:90dvh;overflow:auto;padding:30px 28px}
+.catalog-dialog h2{font-size:21px;margin:0 30px 14px 0;overflow-wrap:anywhere}
+.catalog-dialog form{display:flex;flex-direction:column}
+.catalog-dialog input:not([type=checkbox]),.catalog-dialog select{width:100%;height:42px;border:1px solid #cdd9ca;border-radius:7px;padding:0 12px;font:inherit;background:#fff;color:inherit}
+.catalog-dialog .catalog-primary{width:100%;margin-top:18px}
+.catalog-label{display:block;margin:6px 0;font-size:12px;font-weight:600}
+.catalog-files{list-style:none;margin:10px 0 14px;padding:8px 12px;max-height:180px;overflow:auto;background:#fff;border:1px solid #dfe8db;border-radius:9px;font-size:13px;line-height:1.9;overflow-wrap:anywhere}
+.catalog-choices label{display:flex;align-items:center;gap:10px;cursor:pointer;padding:3px 0}
+.catalog-view-head{margin-bottom:16px}
+.catalog-view-head .home-activity{color:#28583e}
+.catalog-stats{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:#687b6c;margin:0}
+.catalog-stats b{font-family:Manrope,sans-serif;font-size:18px;color:#243d34}
+.catalog-map{border:1px solid #dfe8db;border-radius:14px;overflow:hidden;background:#fff;isolation:isolate}
+.catalog-map .map{height:min(56vh,520px);min-height:300px;width:100%}
+.catalog-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.catalog-lock{display:flex;align-items:center;gap:8px;font-size:12px;color:#8a9a8c;margin:16px 0 0}
+.catalog-lock svg{flex-shrink:0}
+@media(max-width:700px){.home-catalog{padding:14px}.catalog-actions>button,.catalog-admin>button{flex:1 1 100%}.catalog-map .map{height:52vh}}
+/* En-tête : le lien « Bibliothèque » doit tenir sur les écrans moyens. */
+@media(min-width:521px) and (max-width:1240px){header{gap:22px;padding:0 18px}header nav{gap:18px}header nav button{white-space:nowrap}header .report-button span{display:none}}
+@media(min-width:521px) and (max-width:990px){header{gap:14px;padding:0 14px}header nav{gap:13px}header nav button:last-child{display:none}header .brand-logo{height:30px}header .header-actions{gap:8px}}
+@media(max-width:660px){header nav{display:none}}

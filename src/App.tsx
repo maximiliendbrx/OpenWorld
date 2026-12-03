@@ -18,6 +18,8 @@ import PointLibrary from './PointLibrary';
 import { DEFAULT_ICON, readLibrary, writeLibrary, MAX_COLLECTION_POINTS, type Collection, type LibraryPoint, LIBRARY_KEY } from './library';
 import NewRouteModal, { ActivityIcon } from './NewRouteModal';
 import HomeScreen from './HomeScreen';
+import CatalogScreen from './CatalogScreen';
+import { personalCopy } from './catalog';
 import RouteLines from './RouteLines';
 import ConfirmDialog from './ConfirmDialog';
 import MessageDialog from './MessageDialog';
@@ -123,7 +125,7 @@ function ZoomButtons() {
   }, []);
   return <div className="zoom-buttons" ref={controls}><button aria-label="Zoom avant" onClick={() => map.zoomIn()}>+</button><button aria-label="Zoom arrière" onClick={() => map.zoomOut()}>−</button></div>;
 }
-export default function App({ storage, syncStatus, plan, user, onSignOut, onDeleteAccount, externalChange = 0 }: { externalChange?: number; storage: Storage; syncStatus: SyncStatus; plan: Plan; user: AccountUser; onSignOut: () => void; onDeleteAccount: () => void }) {
+export default function App({ userId, storage, syncStatus, plan, user, onSignOut, onDeleteAccount, externalChange = 0 }: { userId: string; externalChange?: number; storage: Storage; syncStatus: SyncStatus; plan: Plan; user: AccountUser; onSignOut: () => void; onDeleteAccount: () => void }) {
   const [initialDraft] = useState(() => { try { return readDraft(storage); } catch { return null; } });
   const [allPoints, setPoints] = useState<Point[]>(initialDraft?.points ?? []);
   const [boundaries, setBoundaries] = useState<string[]>(initialDraft?.boundaries ?? []);
@@ -142,7 +144,10 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
   const [name, setName] = useState(initialDraft?.name ?? 'Mon prochain grand air');
   const [savedId, setSavedId] = useState<string | null>(initialDraft?.savedId ?? null);
   const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>(() => { try { return readSaved(storage); } catch { return []; } });
-  const [home, setHome] = useState(true);
+  const [view, setView] = useState<'home' | 'catalog' | 'editor'>('home');
+  /** Vrai hors de l’éditeur (accueil ou bibliothèque). */
+  const home = view !== 'editor';
+  const setHome = (value: boolean) => setView(value ? 'home' : 'editor');
   const [showBeta, setShowBeta] = useState(false);
   const [messageKind, setMessageKind] = useState<MessageKind | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<SavedRoute | null>(null);
@@ -250,6 +255,17 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     return (saveCurrent() && !unsavable) || window.confirm('Le parcours actuel ne peut pas être enregistré et sera remplacé. Continuer ?');
   };
   const goHome = () => { saveCurrent(); setHome(true); };
+  const openCatalog = () => { saveCurrent(); setView('catalog'); window.scrollTo(0, 0); };
+  /** Ajoute à « Mes parcours » une copie modifiable d’un parcours de la bibliothèque. */
+  const copyFromCatalog = (source: Snapshot): SavedRoute => {
+    const list = savedRoutesRef.current;
+    if (!canSaveMore(plan, list.length, true)) throw new Error(`Le plan gratuit permet ${FREE_SAVED_LIMIT} parcours enregistrés. Passez Pro pour en ajouter.`);
+    const entry = personalCopy(source, crypto.randomUUID(), new Date().toISOString());
+    const next = [entry, ...list];
+    try { writeSaved(storage, next); } catch { throw new Error('Copie impossible : le stockage de ce navigateur est plein ou indisponible.'); }
+    savedRoutesRef.current = next; setSavedRoutes(next);
+    return entry;
+  };
   const refreshLists = () => { const saved = readSaved(storage); savedRoutesRef.current = saved; setSavedRoutes(saved); setLibrary(readLibrary(storage)); };
   useEffect(() => { if (externalChange) refreshLists(); }, [externalChange]);
   useEffect(() => {
@@ -462,7 +478,7 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
   };
   const changeLibrary = (next: Collection[]) => {
     try { writeLibrary(storage, next); setLibrary(next); }
-    catch { setError('Bibliothèque non enregistrée : stockage du navigateur indisponible ou plein.'); }
+    catch { setError('Liste de points non enregistrée : stockage du navigateur indisponible ou plein.'); }
   };
   const toggleCollection = (id: string) => setActiveIds(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id].slice(-50));
   const activeCollections = useMemo(() => library.filter(c => activeIds.includes(c.id)), [library, activeIds]);
@@ -542,8 +558,8 @@ export default function App({ storage, syncStatus, plan, user, onSignOut, onDele
     const link = document.createElement('a'); link.href = url; link.download = `${name.replace(/[^a-zA-Z0-9à-ÿ_-]+/g, '-').slice(0, 70) || 'horizonsgpx'}.gpx`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setExported(true);
   };
   return <div className="app">
-    <header><a className="brand" href="./" onClick={e => { e.preventDefault(); goHome(); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={home ? 'nav-link nav-current' : 'nav-link'} onClick={() => goHome()}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); saveCurrent(); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
-    {home ? <HomeScreen firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSaved} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
+    <header><a className="brand" href="./" onClick={e => { e.preventDefault(); goHome(); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={view === 'home' ? 'nav-link nav-current' : 'nav-link'} onClick={() => goHome()}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button className={view === 'catalog' ? 'nav-link nav-current' : 'nav-link'} onClick={openCatalog}>Bibliothèque</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); saveCurrent(); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
+    {view === 'catalog' ? <CatalogScreen userId={userId} saved={savedRoutes} onHome={goHome} onCopy={copyFromCatalog} onOpenCopy={openSaved}/> : home ? <HomeScreen onCatalog={openCatalog} firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSaved} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
       <aside className="sidebar">
         <div className="intro"><label className="name-label" htmlFor="route-name">Nom du parcours</label><input id="route-name" className="route-name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
           <div className="route-stats" aria-live="polite"><div className="stat-card"><span>{selectedStage === null ? 'Distance totale' : `Distance étape ${selectedStage + 1}`}</span><strong>{route ? (route.distance / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'} <small>km</small></strong></div><div className="stat-card"><span>Dénivelé positif</span><strong>{route && elevation?.route === route && elevation.ascent !== null ? `+${elevation.ascent.toLocaleString('fr-FR')}` : '—'} <small>m</small></strong><small>{route && elevation?.route === route && elevation.failed ? 'Altitude indisponible' : route && (elevation?.route !== route || elevation.ascent === null) ? 'Calcul…' : route ? 'Estimation' : 'En attente'}</small></div></div>
