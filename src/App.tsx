@@ -220,6 +220,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   useEffect(() => {
     if (shouldShowBetaNotice({ editing: !home, points: allPoints.length, savedCount: savedRoutes.length, seen: betaNoticeSeen(storage) })) setShowBeta(true);
   }, [home, allPoints.length]);
+  const closeNotice = () => { rememberBetaNotice(storage); setWelcomeDue(false); setShowBeta(false); };
   const savedRoutesRef = useRef(savedRoutes);
   savedRoutesRef.current = savedRoutes;
   const baselineSignature = useRef(routeSignature(snapshot));
@@ -601,7 +602,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     </main>}
     {libraryOpen && <PointLibrary library={library} onChange={changeLibrary} activeIds={activeIds} onToggle={toggleCollection} onClose={() => { setLibraryOpen(false); setEditPoint(null); setLibraryTarget(null); }} initialCollection={libraryTarget} showToggle={!home} onPlace={id => { setPlacing(id); setLibraryOpen(false); setEditPoint(null); setHome(false); if (phone) openMapFull(); }} onFocus={focusLibrary} initialEdit={editPoint}/>}
     {confirmDelete && <ConfirmDialog title={`Supprimer « ${confirmDelete.snapshot.name || 'Sans nom'} » ?`} message="Ce parcours sera définitivement supprimé de votre compte. Cette action est irréversible." onConfirm={() => performDeleteSaved(confirmDelete)} onCancel={() => setConfirmDelete(null)}/>}
-    {settled && (welcomeDue || (showBeta && !home)) && !newRouteOpen && !libraryOpen && !placing && !help && !accountOpen && !savedOpen && !messageKind && !confirmDelete && <BetaNotice initial={(user.name || user.email).charAt(0).toUpperCase()} closeLabel={home ? 'Continuer' : 'Continuer à tracer'} onClose={() => { rememberBetaNotice(storage); setWelcomeDue(false); setShowBeta(false); }}/>}
+    {settled && (welcomeDue || (showBeta && !home)) && !newRouteOpen && !libraryOpen && !placing && !help && !accountOpen && !savedOpen && !messageKind && !confirmDelete && <BetaNotice closeLabel={home ? 'Continuer' : 'Continuer à tracer'} onClose={closeNotice} onReport={() => { closeNotice(); setMessageKind('probleme'); }}/>}
     {messageKind === 'probleme' && <MessageDialog icon={<Bug size={22}/>} title="Signaler un problème technique" text="Quelque chose ne fonctionne pas ? Décrivez ce qui s’est passé. La page et le type de navigateur sont joints à votre message." kind="probleme" sender={user} placeholder="Ce qui ne fonctionne pas, et ce que vous faisiez juste avant…" closeLabel="Annuler" onClose={() => setMessageKind(null)}/>}
     {messageKind === 'suggestion' && <MessageDialog icon={<Lightbulb size={22}/>} title="Suggérer une amélioration" text="Qu’aimeriez-vous voir amélioré sur HorizonsGPX ?" kind="suggestion" sender={user} placeholder="Votre idée…" closeLabel="Annuler" onClose={() => setMessageKind(null)}/>}
     {newRouteOpen && <NewRouteModal onClose={() => setNewRouteOpen(false)} onCreate={createRoute}/>}
