@@ -163,15 +163,15 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
     <button type="button" className="icon-button catalog-trash" title="Supprimer" aria-label={`Supprimer ${target.name}`} onClick={() => askDelete(target)}><Trash2 size={15}/></button>
   </span>;
 
-  if (opened) return <main className="home catalog" aria-label="Bibliothèque"><CatalogRouteView key={opened.id} item={opened} onBack={() => setOpenId(null)} onEdit={onEditRoute}/></main>;
-  if (openedList) return <main className="home catalog" aria-label="Bibliothèque"><CatalogListView key={openedList.id} item={openedList} onBack={() => setOpenId(null)} onEdit={onEditList}/></main>;
+  if (opened) return <main className="home catalog" aria-label="Bibliothèque publique"><CatalogRouteView key={opened.id} item={opened} onBack={() => setOpenId(null)} onEdit={onEditRoute}/></main>;
+  if (openedList) return <main className="home catalog" aria-label="Bibliothèque publique"><CatalogListView key={openedList.id} item={openedList} onBack={() => setOpenId(null)} onEdit={onEditList}/></main>;
 
-  return <main className="home catalog" aria-label="Bibliothèque">
+  return <main className="home catalog" aria-label="Bibliothèque publique">
     <div className="home-inner">
       {current ? <button type="button" className="catalog-back" onClick={() => enter(current.parentId)}><ArrowLeft size={15}/> Dossier précédent</button>
         : <button type="button" className="catalog-back" onClick={onHome}><ArrowLeft size={15}/> Mes parcours</button>}
-      <nav className="catalog-path" aria-label="Chemin du dossier"><button type="button" onClick={() => enter(null)}><Library size={14}/> Bibliothèque</button>{path.map(folder => <span key={folder.id}><ChevronRight size={13}/><button type="button" onClick={() => enter(folder.id)}>{folder.name}</button></span>)}</nav>
-      <h1 className="catalog-title">{current ? current.name : 'Bibliothèque de parcours'}</h1>
+      <nav className="catalog-path" aria-label="Chemin du dossier"><button type="button" onClick={() => enter(null)}><Library size={14}/> Bibliothèque publique</button>{path.map(folder => <span key={folder.id}><ChevronRight size={13}/><button type="button" onClick={() => enter(folder.id)}>{folder.name}</button></span>)}</nav>
+      <h1 className="catalog-title">{current ? current.name : 'Bibliothèque publique'}</h1>
       {!current && <p className="catalog-intro">Des parcours et des lieux classés par dossiers. Téléchargez-les, ou modifiez-en une copie : l’original reste intact.</p>}
       {admin && data && <div className="catalog-admin" role="group" aria-label="Gérer la bibliothèque">
         <button type="button" className="catalog-button" onClick={() => show({ type: 'new' })}><FolderPlus size={16}/> Nouveau dossier</button>
@@ -204,7 +204,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
     {dialog?.type === 'rename' && <Modal title="Renommer" onClose={() => show(null)}><NameForm initial={dialog.target.name} action="Renommer" busy={busy} onSubmit={name => void apply(() => RENAME[dialog.target.kind](dialog.target.id, name), 'Nom modifié.')}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'move' && <Modal title={`Déplacer « ${dialog.target.name} »`} onClose={() => show(null)}><MoveForm folders={folders} target={dialog.target} busy={busy} onSubmit={destination => void apply(() => MOVE[dialog.target.kind](dialog.target.id, destination), 'Déplacement effectué.')}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'delete' && <ConfirmDialog title={`Supprimer « ${dialog.target.name} » ?`} message={DELETE_TEXT[dialog.target.kind]} onCancel={() => show(null)} onConfirm={() => { const { target } = dialog; setDialog(null); void apply(() => DELETE[target.kind](target.id), 'Suppression effectuée.'); }}/>}
-    {dialog?.type === 'import' && <Modal title="Importer GPX ou KMZ" onClose={() => { if (!busy) show(null); }}><ImportForm files={dialog.files} folderName={current?.name ?? 'Bibliothèque'} onDone={(activity, report) => importFiles(dialog.files, activity, report)}/></Modal>}
+    {dialog?.type === 'import' && <Modal title="Importer GPX ou KMZ" onClose={() => { if (!busy) show(null); }}><ImportForm files={dialog.files} folderName={current?.name ?? 'Bibliothèque publique'} onDone={(activity, report) => importFiles(dialog.files, activity, report)}/></Modal>}
     {dialog?.type === 'mine' && <Modal title="Ajouter un de mes parcours" onClose={() => show(null)}><MineForm choices={myRoutes.map(e => ({ id: e.id, name: e.snapshot.name }))} empty="Aucun de vos parcours enregistrés n’a de tracé calculé à publier." intro="Une copie du tracé est publiée. Vos listes de points ne sont pas partagées." unit={count => `${count} parcours`} busy={busy} onSubmit={publishRoutes}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'my-lists' && <Modal title="Ajouter une de mes listes KMZ" onClose={() => show(null)}><MineForm choices={myLists} empty="Vous n’avez aucune liste contenant des points dans « Mes KMZ »." intro="Une copie de la liste, avec les noms et les notes de ses points, devient visible par tous les comptes." unit={listCount} busy={busy} onSubmit={publishLists}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
   </main>;

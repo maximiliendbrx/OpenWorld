@@ -162,13 +162,7 @@ nav .nav-link{white-space:nowrap}
 .home-star[aria-pressed=true]{color:#d3941a}
 
 /* Bibliothèque de parcours connus */
-.home-catalog{width:100%;display:flex;align-items:center;gap:16px;text-align:left;background:#fff;border:1px solid #dfe8db;border-radius:14px;padding:16px 20px;margin-bottom:34px}
-.home-catalog:hover{border-color:#a9bfa3;box-shadow:0 10px 30px #233d3216}
-.home-catalog>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.home-catalog strong{font-family:Manrope,sans-serif;font-size:17px;letter-spacing:-.3px}
-.home-catalog small{font-size:13px;color:#687b6c;line-height:1.5}
-.home-catalog>svg{flex-shrink:0;color:#8a9a8c}
-.home-catalog-icon,.catalog-folder-icon{width:42px;height:42px;flex-shrink:0;border-radius:11px;background:#f4ecd6;color:#7c6a3a;display:grid;place-items:center}
+.catalog-folder-icon{width:42px;height:42px;flex-shrink:0;border-radius:11px;background:#f4ecd6;color:#7c6a3a;display:grid;place-items:center}
 .catalog-back{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:#28583e;font-weight:600;font-size:13px;padding:4px 0;margin-bottom:14px}
 .catalog-path{height:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12px;color:#8a9a8c}
 .catalog-path span{display:inline-flex;align-items:center;gap:4px;min-width:0}
@@ -218,8 +212,11 @@ nav .nav-link{white-space:nowrap}
 .catalog-points strong{font-size:14px}
 .catalog-points small{font-size:12px;color:#687b6c;line-height:1.5}
 .catalog-emoji{font-size:20px;line-height:1.2;flex-shrink:0}
-@media(max-width:700px){.home-catalog{padding:14px}.catalog-actions>button,.catalog-admin>button{flex:1 1 100%}.catalog-map .map{height:52vh}}
-/* En-tête : le lien « Bibliothèque » doit tenir sur les écrans moyens. */
-@media(min-width:521px) and (max-width:1240px){header{gap:22px;padding:0 18px}header nav{gap:18px}header nav button{white-space:nowrap}header .report-button span{display:none}}
-@media(min-width:521px) and (max-width:990px){header{gap:14px;padding:0 14px}header nav{gap:13px}header nav button:last-child{display:none}header .brand-logo{height:30px}header .header-actions{gap:8px}}
+@media(max-width:700px){.catalog-actions>button,.catalog-admin>button{flex:1 1 100%}.catalog-map .map{height:52vh}}
+/* En-tête : le lien « Bibliothèque publique » doit tenir sur les écrans moyens. */
+header nav button{white-space:nowrap}
+@media(min-width:521px) and (max-width:1380px){header{gap:22px;padding:0 18px}header nav{gap:18px}header .report-button span{display:none}}
+@media(min-width:521px) and (max-width:1080px){header{gap:14px;padding:0 14px}header nav{gap:13px}header nav button:last-child{display:none}header .brand-logo{height:30px}header .header-actions{gap:8px}}
+@media(min-width:661px) and (max-width:760px){header{gap:10px;padding:0 10px}header nav{gap:11px}header nav button{font-size:12px}header .brand-logo{height:25px}}
+@media(min-width:661px){.user-dropdown button.menu-phone{display:none}}
 @media(max-width:660px){header nav{display:none}}

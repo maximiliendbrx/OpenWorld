@@ -23,13 +23,10 @@ export function currentPage(location: { origin: string; pathname: string } | und
   return location ? `${location.origin}${location.pathname}` : '';
 }
 
-/**
- * Envoie le message à l’équipe. Le nom et l’adresse sont ceux du compte, relus par le serveur.
- * `signupUserId` sert juste après l’inscription, avant que l’adresse soit confirmée.
- */
-export async function sendMessage(kind: MessageKind, message: string, signupUserId?: string): Promise<SendResult> {
+/** Envoie le message à l’équipe. Le nom et l’adresse sont ceux du compte, relus par le serveur. */
+export async function sendMessage(kind: MessageKind, message: string): Promise<SendResult> {
   try {
-    const { error } = await supabase.functions.invoke('send-message', { body: { kind, message: message.trim(), page: currentPage(), browser: typeof navigator === 'undefined' ? '' : navigator.userAgent, ...(signupUserId ? { signupUserId } : {}) } });
+    const { error } = await supabase.functions.invoke('send-message', { body: { kind, message: message.trim(), page: currentPage(), browser: typeof navigator === 'undefined' ? '' : navigator.userAgent } });
     if (!error) return { ok: true };
     const detail = await (error as { context?: Response }).context?.json?.().catch(() => null);
     return { ok: false, error: messageError(typeof detail?.error === 'string' ? detail.error : '') };

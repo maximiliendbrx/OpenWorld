@@ -3,10 +3,10 @@ import { Check, Copy, Send, X } from 'lucide-react';
 import { CONTACT_EMAIL } from './feedback';
 import { MESSAGE_MAX_LENGTH, isSendable, sendMessage, type MessageKind, type Sender } from './messages';
 
-type Props = { icon: ReactNode; title: string; text: string; kind: MessageKind; sender: Sender; signupUserId?: string; placeholder: string; closeLabel: string; autoFocus?: boolean; onClose: () => void };
+type Props = { icon: ReactNode; title: string; text: string; kind: MessageKind; sender: Sender; placeholder: string; closeLabel: string; autoFocus?: boolean; onClose: () => void };
 
 /** Fenêtre avec une zone de texte : le message part directement vers l’équipe, sans ouvrir la messagerie. */
-export default function MessageDialog({ icon, title, text, kind, sender, signupUserId, placeholder, closeLabel, autoFocus = true, onClose }: Props) {
+export default function MessageDialog({ icon, title, text, kind, sender, placeholder, closeLabel, autoFocus = true, onClose }: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState('');
@@ -19,7 +19,7 @@ export default function MessageDialog({ icon, title, text, kind, sender, signupU
     event.preventDefault();
     if (!isSendable(message) || state === 'sending') return;
     setState('sending'); setError('');
-    const result = await sendMessage(kind, message, signupUserId);
+    const result = await sendMessage(kind, message);
     if (result.ok) setState('sent');
     else { setState('writing'); setError(result.error); }
   };

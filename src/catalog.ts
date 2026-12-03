@@ -53,7 +53,7 @@ export const isEmptyFolder = (folders: CatalogFolder[], items: Filed[], id: stri
 /** Destinations possibles, dans l’ordre de l’arborescence. Un dossier déplacé ne peut pas aller dans sa propre branche. */
 export function destinations(folders: CatalogFolder[], movingFolderId?: string): { id: string | null; label: string; depth: number }[] {
   const excluded = movingFolderId ? subtree(folders, movingFolderId) : new Set<string>();
-  const list: { id: string | null; label: string; depth: number }[] = [{ id: null, label: 'Bibliothèque (racine)', depth: 0 }];
+  const list: { id: string | null; label: string; depth: number }[] = [{ id: null, label: 'Bibliothèque publique (racine)', depth: 0 }];
   const walk = (parentId: string | null, depth: number) => {
     if (depth > 20) return;
     for (const folder of childFolders(folders, parentId)) {
