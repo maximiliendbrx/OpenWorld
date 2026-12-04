@@ -237,3 +237,4 @@ header nav button{white-space:nowrap}
 .sheet-stages .stage-download{position:absolute;top:8px;right:8px;min-height:32px;padding:0 10px;font-size:12px}
 .stage-pin span{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border:2px solid #fff;border-radius:50%;background:#28583e;color:#fff;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 @media(max-width:700px){.catalog-map .elevation-profile{display:grid}.catalog-map .elevation-profile.empty{display:flex}.catalog-map .profile-plot{touch-action:pan-y}}
+.catalog-map .map-still{cursor:default;touch-action:auto}

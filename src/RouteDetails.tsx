@@ -23,10 +23,17 @@ export function RouteFigures({ stats }: { stats: Stats }) {
   </>;
 }
 
+const FRAMING: L.FitBoundsOptions = { padding: [30, 30], maxZoom: 15 };
+
+/** Garde le tracé affiché centré, y compris quand la fenêtre ou l’orientation change. */
 function Frame({ bounds }: { bounds: L.LatLngBounds }) {
   const map = useMap();
-  useEffect(() => { map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 }); }, [bounds]);
-  useEffect(() => { const observer = new ResizeObserver(() => map.invalidateSize()); observer.observe(map.getContainer()); return () => observer.disconnect(); }, [map]);
+  useEffect(() => {
+    map.fitBounds(bounds, FRAMING);
+    const observer = new ResizeObserver(() => { map.invalidateSize(); map.fitBounds(bounds, { ...FRAMING, animate: false }); });
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map, bounds]);
   return null;
 }
 
@@ -60,7 +67,8 @@ export default function RouteDetails({ name, points, boundaries, route }: { name
   return <>
     <div className="catalog-map" ref={box}>
       {several && <div className="sheet-tabs" role="group" aria-label="Partie affichée"><button type="button" aria-pressed={chosen === null} onClick={() => show(null)}>Tout le parcours</button>{stages.map((stage, i) => <button type="button" key={i} aria-pressed={chosen === i} disabled={!stage.route} onClick={() => show(i)}>Étape {i + 1}</button>)}</div>}
-      <MapContainer bounds={bounds} boundsOptions={{ padding: [30, 30] }} className="map" preferCanvas scrollWheelZoom>
+      {/* Aperçu fixe : ni zoom ni déplacement (la page défile normalement par-dessus) ; l’éditeur s’ouvre avec « Modifier ». */}
+      <MapContainer bounds={bounds} boundsOptions={FRAMING} className="map map-still" preferCanvas zoomSnap={0.25} zoomControl={false} scrollWheelZoom={false} doubleClickZoom={false} touchZoom={false} boxZoom={false} keyboard={false} dragging={false}>
         <Frame bounds={bounds}/>
         {latinFailed ? <TileLayer key="osm" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"/> : <LatinBaseLayer key="latin" onFail={() => setLatinFailed(true)}/>}
         {others.map((line, i) => <Polyline key={i} positions={line} interactive={false} pathOptions={{ color: '#7d8c83', weight: 3, opacity: 0.55 }}/>)}
