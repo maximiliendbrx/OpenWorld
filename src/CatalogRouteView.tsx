@@ -5,6 +5,7 @@ import { readCatalogRoute } from './catalogBackend';
 import { downloadGpx } from './download';
 import { ActivityIcon } from './NewRouteModal';
 import RouteDetails from './RouteDetails';
+import ShareImageButton from './ShareImageButton';
 import { createGpx } from './routing';
 import { stageRanges } from './stages';
 import type { Snapshot } from './storage';
@@ -45,6 +46,7 @@ export default function CatalogRouteView({ item, onBack, onEdit }: { item: Catal
         <div className="catalog-actions">
           <button type="button" className="catalog-primary" onClick={edit}><Pencil size={16}/> Modifier dans mes parcours</button>
           <button type="button" className="catalog-button" onClick={download}><Download size={16}/> Télécharger le GPX</button>
+          <ShareImageButton name={item.name} activity={item.activity} points={snapshot!.points} boundaries={snapshot!.boundaries} route={route}/>
         </div>
         {copyError && <p className="catalog-error" role="alert">{copyError}</p>}
         <p className="catalog-lock"><Lock size={13}/> L’original reste intact : « Modifier » en enregistre une copie dans « Mes parcours ».</p>
