@@ -4,8 +4,8 @@ import L from 'leaflet';
 import { Bug, Lightbulb, Flag, Mountain, ArrowUpRight, Download, Upload, Plus, X, Undo2, Redo2, RotateCcw, Trash2, LocateFixed, Expand, MapPin, ChevronDown, ArrowDown, LoaderCircle, Check, Info, PersonStanding, Save, FolderOpen, Pencil, CornerUpLeft } from 'lucide-react';
 import { calculateRoute, continuousSegments, editableLegs, routeSections, createGpx, routeKey, MAX_POINTS, type Activity, type Point, type Route } from './routing';
 import { calculateAscent } from './elevation';
-import { importGpx } from './gpx';
-import { stageRange, stageAfterHistory, replaceStagePoints, pointLabel } from './stages';
+import { importGpxFiles, type Trace } from './combine';
+import { stageRange, stageRanges, stageAfterHistory, replaceStagePoints, pointLabel } from './stages';
 import AccountPanel, { type AccountUser } from './AccountPanel';
 import { FREE_SAVED_LIMIT, SUBSCRIPTIONS_ENABLED, canSaveMore, startCheckout, type Plan } from './plan';
 import { SAVED_KEY, readDraft, readSaved, toggleFavorite, writeDraft, writeSaved, type CachedRoute, type SavedRoute, type Snapshot } from './storage';
@@ -115,6 +115,7 @@ function ZoomButtons() {
   }, []);
   return <div className="zoom-buttons" ref={controls}><button aria-label="Zoom avant" onClick={() => map.zoomIn()}>+</button><button aria-label="Zoom arrière" onClick={() => map.zoomOut()}>−</button></div>;
 }
+const MAX_GPX_BYTES = 30 * 1024 * 1024;
 export default function App({ userId, storage, syncStatus, plan, user, onSignOut, onDeleteAccount, externalChange = 0 }: { userId: string; externalChange?: number; storage: Storage; syncStatus: SyncStatus; plan: Plan; user: AccountUser; onSignOut: () => void; onDeleteAccount: () => void }) {
   const [initialDraft] = useState(() => { try { return readDraft(storage); } catch { return null; } });
   const [allPoints, setPoints] = useState<Point[]>(initialDraft?.points ?? []);
@@ -209,6 +210,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const redoHistory = useRef<{ points: Point[]; boundaries: string[]; cached: CachedRoute | null }[]>([]);
   const cachedRoute = useRef<CachedRoute | null>(initialDraft?.cached ?? null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const stageInput = useRef<HTMLInputElement>(null);
   const backupInput = useRef<HTMLInputElement>(null);
   const { start, end } = stageRange(allPoints, boundaries, selectedStage);
   const points = selectedStage === null ? allPoints : allPoints.slice(start, end + 1);
@@ -544,22 +546,43 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     }, 400);
     return () => { active = false; clearTimeout(timer); clearTimeout(stall); controller.abort(); };
   }, [key, retry]);
-  const loadGpx = async (file: File) => {
-    if (file.size > 10 * 1024 * 1024) { setError('Le fichier GPX dépasse la limite de 10 Mo.'); return; }
+  useEffect(() => { setExported(false); }, [selectedStage]);
+  const readGpxFiles = async (files: File[]) => {
+    if (files.some(file => file.size > MAX_GPX_BYTES) || files.reduce((sum, file) => sum + file.size, 0) > 2 * MAX_GPX_BYTES) throw new Error('Fichiers trop lourds : 30 Mo par GPX et 60 Mo au total au maximum.');
+    return Promise.all(files.map(async file => ({ name: file.name, xml: await file.text() })));
+  };
+  /** Affiche un tracé importé tel quel : rien n’est recalculé. */
+  const showImported = (trace: Trace) => {
+    userStarted.current = true;
+    cachedRoute.current = { key: routeKey(activity, trace.points, avoidFastRoads), activity, avoidFastRoads, points: trace.points, route: trace.route };
+    setPoints(trace.points); setBoundaries(trace.boundaries); setSelectedStage(null); setInsertAfter(null); setReturnMode(false); setResult({ key: routeKey(activity, trace.points), route: trace.route }); setError(''); setExported(false); setBusy(false); setFit(x => x + 1);
+  };
+  /** Ouvre un nouveau parcours ; plusieurs fichiers deviennent ses étapes. */
+  const loadGpx = async (files: File[]) => {
     try {
-      const imported = importGpx(await file.text(), file.name.replace(/\.gpx$/i, '') || 'Parcours importé');
-      const importedKey = routeKey(activity, imported.points);
+      const imported = importGpxFiles(await readGpxFiles(files), null);
       if (!leaveCurrent()) return;
       history.current = []; redoHistory.current = [];
-      userStarted.current = true;
-      cachedRoute.current = { key: routeKey(activity, imported.points, avoidFastRoads), activity, avoidFastRoads, points: imported.points, route: imported.route };
-      setPoints(imported.points); setBoundaries(imported.boundaries); setSelectedStage(null); setInsertAfter(null); setReturnMode(false); setName(imported.name); setSavedId(null); setSavedMessage(''); setResult({ key: importedKey, route: imported.route }); setError(''); setBusy(false); setFit(x => x + 1);
+      showImported(imported);
+      setName(imported.name); setSavedId(null); setSavedMessage(files.length > 1 ? `${imported.added} étapes réunies dans un seul parcours.` : '');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Impossible de lire ce fichier GPX.'); }
+  };
+  /** Ajoute des fichiers GPX comme étapes à la suite du parcours ouvert. */
+  const addGpxStages = async (files: File[]) => {
+    if (!fullRoute) { setError('Attendez la fin du calcul du parcours avant d’ajouter des étapes.'); return; }
+    try {
+      const imported = importGpxFiles(await readGpxFiles(files), { points: allPoints, boundaries, route: fullRoute });
+      recordChange(); showImported(imported);
+      setSavedMessage(imported.added > 1 ? `${imported.added} étapes ajoutées au parcours.` : 'Étape ajoutée au parcours.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Impossible de lire ce fichier GPX.'); }
   };
   const exportRoute = () => {
     if (!route) return;
-    const url = URL.createObjectURL(new Blob([createGpx(route, name || 'Mon itinéraire')], { type: 'application/gpx+xml' }));
-    const link = document.createElement('a'); link.href = url; link.download = `${name.replace(/[^a-zA-Z0-9à-ÿ_-]+/g, '-').slice(0, 70) || 'horizonsgpx'}.gpx`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setExported(true);
+    const title = name || 'Mon itinéraire';
+    const single = selectedStage !== null && boundaries.length > 0;
+    const gpx = single ? createGpx(route, `${title} – Étape ${selectedStage + 1}`) : createGpx(route, title, stageRanges(allPoints, boundaries));
+    const url = URL.createObjectURL(new Blob([gpx], { type: 'application/gpx+xml' }));
+    const link = document.createElement('a'); link.href = url; link.download = `${name.replace(/[^a-zA-Z0-9à-ÿ_-]+/g, '-').slice(0, 70) || 'horizonsgpx'}${single ? `-etape-${selectedStage + 1}` : ''}.gpx`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); setExported(true);
   };
   return <div className="app">
     <header><a className="brand" href="./" onClick={e => { e.preventDefault(); goHome(); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={view === 'home' ? 'nav-link nav-current' : 'nav-link'} onClick={() => goHome()}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button className={view === 'catalog' ? 'nav-link nav-current' : 'nav-link'} onClick={openCatalog}>Bibliothèque publique</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" className="menu-phone" onClick={() => { setMenuOpen(false); openCatalog(); }}>Bibliothèque publique</button><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); saveCurrent(); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
@@ -580,7 +603,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
         <section className="library-section" aria-label="Mes points"><div className="library-head"><span>📍 Mes points</span><button onClick={() => setLibraryOpen(true)}>{library.length ? 'Ouvrir' : 'Ajouter'}</button></div>{activeCollections.length > 0 ? <ul className="library-active">{activeCollections.map((c, i) => { const seen = libraryVisited[i] ?? []; const done = seen.filter(Boolean).length; return <li key={c.id}><span>{[...new Set(c.points.map(p => p.icon))][0] ?? '📂'}</span><div><strong>{c.name}</strong><small>{c.points.length} point{c.points.length > 1 ? 's' : ''} sur la carte</small></div>{done < c.points.length && <button className="la-add" title="Ajouter ces points à votre tracé" onClick={() => addRemainingLibrary(c, seen)}>Ajouter au tracé</button>}<button className="la-x" aria-label={`Retirer ${c.name} de la carte`} title="Retirer de la carte" onClick={() => toggleCollection(c.id)}><X size={14}/></button></li>; })}</ul> : <p className="library-hint">{library.length ? 'Rien n’est affiché sur la carte. Ouvrez « Mes points » pour choisir une liste.' : 'Cols, points de vue, ravitaillements… Importez un fichier KMZ ou créez votre liste.'}</p>}</section>
         {mandatory.length > 0 && <section className="mandatory-section" aria-label="Points obligatoires"><button type="button" className="mandatory-toggle" aria-expanded={mandatoryOpen} onClick={() => setMandatoryOpen(open => !open)}><Flag size={15}/> Points obligatoires <span>{visitedCount}/{mandatory.length}</span><ChevronDown size={16} className="points-chevron"/></button>{mandatoryOpen && <><div className="mandatory-actions"><button onClick={addRemainingMandatory}>Ajouter les points restants au tracé</button><button onClick={() => focusMandatory(mandatory)}>Voir tous</button><button onClick={removeMandatory}>Retirer</button></div><ol className="mandatory-list">{mandatory.map((m, i) => <li key={m.id} className={visited[i] ? 'done' : ''}><button className="mandatory-name" onClick={() => focusMandatory([m])}><span className="mstate">{visited[i] ? <Check size={14}/> : <Flag size={14}/>}</span><span><strong>{m.name}</strong>{m.description && <small>{m.description}</small>}</span></button><button className="icon-button" disabled={visited[i] || allPoints.length >= MAX_POINTS} title="Ajouter au parcours" aria-label={`Ajouter ${m.name} au parcours`} onClick={() => add(m.lat, m.lng)}><Plus size={16}/></button></li>)}</ol></>}</section>}
         <button className="edit-map-button" onClick={openMapFull}><Pencil size={16}/> Éditer mon tracé</button>
-        <div className="summary"><div className="save-actions"><button disabled={!allPoints.length} onClick={() => saveRoute()}><Save size={16}/> Enregistrer</button><button onClick={() => { setSavedOpen(true); setSavedMessage(''); }}><FolderOpen size={16}/> Mes parcours ({savedRoutes.length})</button></div><button className="import-button" onClick={() => setNewRouteOpen(true)}><Plus size={16}/> Nouveau tracé</button><p className={syncStatus === 'synced' ? 'storage-notice' : 'storage-warning'} role="status">{syncStatus === 'synced' ? 'Synchronisé avec votre compte.' : syncStatus === 'saving' ? 'Synchronisation en cours…' : 'Hors connexion : modifications conservées sur cet appareil, en attente de synchronisation.'}</p>{storageMessage && <p className="storage-warning" role="alert">{storageMessage}</p>}{autoState === 'error' && !storageMessage && <p className="storage-warning" role="alert">Parcours non enregistré : le stockage de ce navigateur est indisponible ou plein.</p>}{savedMessage && <p className="storage-notice" role="status">{savedMessage}</p>}<input ref={fileInput} type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void loadGpx(file); }}/><button className="import-button" onClick={() => fileInput.current?.click()}><Upload size={16}/> Importer un GPX</button><button className="export-button" disabled={!route || busy} onClick={exportRoute}>{busy ? <LoaderCircle size={18} className="spin"/> : exported ? <Check size={18}/> : <Download size={18}/>} {exported ? 'GPX téléchargé' : selectedStage === null ? 'Exporter tout le parcours' : `Exporter l’étape ${selectedStage + 1}`}<span>.gpx</span></button><p className="export-note">Emportez votre trace sur votre GPS ou votre app.</p></div>
+        <div className="summary"><div className="save-actions"><button disabled={!allPoints.length} onClick={() => saveRoute()}><Save size={16}/> Enregistrer</button><button onClick={() => { setSavedOpen(true); setSavedMessage(''); }}><FolderOpen size={16}/> Mes parcours ({savedRoutes.length})</button></div><button className="import-button" onClick={() => setNewRouteOpen(true)}><Plus size={16}/> Nouveau tracé</button><p className={syncStatus === 'synced' ? 'storage-notice' : 'storage-warning'} role="status">{syncStatus === 'synced' ? 'Synchronisé avec votre compte.' : syncStatus === 'saving' ? 'Synchronisation en cours…' : 'Hors connexion : modifications conservées sur cet appareil, en attente de synchronisation.'}</p>{storageMessage && <p className="storage-warning" role="alert">{storageMessage}</p>}{autoState === 'error' && !storageMessage && <p className="storage-warning" role="alert">Parcours non enregistré : le stockage de ce navigateur est indisponible ou plein.</p>}{savedMessage && <p className="storage-notice" role="status">{savedMessage}</p>}<input ref={fileInput} type="file" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; if (files.length) void loadGpx(files); }}/><button className="import-button" onClick={() => fileInput.current?.click()}><Upload size={16}/> Importer un ou plusieurs GPX</button>{allPoints.length >= 2 && <><input ref={stageInput} type="file" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; if (files.length) void addGpxStages(files); }}/><button className="import-button" disabled={!fullRoute || busy} onClick={() => stageInput.current?.click()}><Plus size={16}/> Ajouter des GPX en étapes</button></>}<button className="export-button" disabled={!route || busy} onClick={exportRoute}>{busy ? <LoaderCircle size={18} className="spin"/> : exported ? <Check size={18}/> : <Download size={18}/>} {exported ? 'GPX téléchargé' : selectedStage === null ? 'Exporter tout le parcours' : `Exporter l’étape ${selectedStage + 1}`}<span>.gpx</span></button><p className="export-note">{selectedStage === null && boundaries.length > 0 ? `Un seul fichier GPX contenant vos ${boundaries.length + 1} étapes.` : 'Emportez votre trace sur votre GPS ou votre app.'}</p></div>
         <button type="button" className="feedback-link" onClick={() => setMessageKind('suggestion')}>Une idée ou un problème ? Écrivez-nous</button>
         <footer><img className="footer-logo" src="./brand/logo-icone.svg" alt=""/> Moins d’écran. Plus de grand air.</footer>
       </aside>

@@ -33,7 +33,12 @@ export function controlPointIndices(points: TrackPoint[], limit = 25): number[] 
   return indices;
 }
 
-export function importGpx(xml: string, fallbackName: string): { name: string; points: Point[]; boundaries: string[]; route: Route } {
+/** Nombre maximal d’étapes d’un parcours (un Tour de France en compte 21). */
+export const MAX_STAGES = 30;
+const MAX_TRACK_POINTS = 400_000;
+
+/** `pointRoom` : nombre de points de passage que ce fichier peut occuper dans le parcours. */
+export function importGpx(xml: string, fallbackName: string, pointRoom = MAX_POINTS): { name: string; points: Point[]; boundaries: string[]; route: Route } {
   if (/<!DOCTYPE/i.test(xml)) throw new Error('Le fichier contient un format XML non pris en charge.');
   const document = new DOMParser().parseFromString(xml, 'application/xml');
   if (document.getElementsByTagName('parsererror').length || document.documentElement.localName !== 'gpx') throw new Error('Le fichier GPX est invalide ou illisible.');
@@ -42,8 +47,8 @@ export function importGpx(xml: string, fallbackName: string): { name: string; po
   const routes = elements(document, 'rte').map(route => elements(route, 'rtept')).filter(route => route.length);
   const groups = [...segments, ...routes];
   if (!groups.length || groups.some(group => group.length < 2)) throw new Error('Chaque trace ou étape du GPX doit contenir au moins deux points.');
-  if (groups.length > 25) throw new Error('Ce GPX contient plus de 25 étapes.');
-  if (groups.reduce((sum, group) => sum + group.length, 0) > 100000) throw new Error('Ce GPX contient plus de 100 000 points.');
+  if (groups.length > MAX_STAGES) throw new Error(`Ce GPX contient plus de ${MAX_STAGES} étapes.`);
+  if (groups.reduce((sum, group) => sum + group.length, 0) > MAX_TRACK_POINTS) throw new Error('Ce GPX contient plus de 400 000 points.');
   const readPoint = (node: Element): TrackPoint => {
     const latAttr = node.getAttribute('lat'), lonAttr = node.getAttribute('lon');
     const lat = latAttr === null || !latAttr.trim() ? NaN : Number(latAttr);
@@ -62,7 +67,7 @@ export function importGpx(xml: string, fallbackName: string): { name: string; po
     for (let j = 1; j < track.length; j++) trackLength += distance(track[j - 1], track[j]);
     // Un point de contrôle tous les ~10 km (25 au minimum, 200 au maximum), sans dépasser la limite globale de points.
     const wanted = Math.min(200, Math.max(25, Math.round(trackLength / 10_000)));
-    const indices = controlPointIndices(track, Math.max(2, Math.min(wanted, Math.floor(MAX_POINTS * 0.9 / tracks.length))));
+    const indices = controlPointIndices(track, Math.max(2, Math.min(wanted, Math.floor(pointRoom * 0.9 / tracks.length))));
     points.push(...indices.map((i, index) => ({ id: crypto.randomUUID(), lat: track[i].lat, lng: track[i].lng, ...(groupIndex && index === 0 ? { startsNewStage: true } : {}) })));
     indices.slice(1).forEach((end, i) => {
       legs.push(track.slice(indices[i], end + 1).map(p => [p.lat, p.lng]));
@@ -74,6 +79,8 @@ export function importGpx(xml: string, fallbackName: string): { name: string; po
   });
   const legAscents = legElevations.map(values => values.every(value => value !== null) ? values.slice(1).reduce<number>((sum, value, i) => sum + Math.max(0, value! - values[i]!), 0) : null);
   const route: Route = { coordinates: tracks.flatMap(track => track.map(p => [p.lat, p.lng] as [number, number])), legs, legDistances, legAscents, distance: legDistances.reduce((a, b) => a + b, 0), elevations: tracks.flatMap(track => track.map(p => p.elevation)), legElevations };
-  const name = elements(document, 'trk')[0]?.getElementsByTagNameNS('*', 'name')[0]?.textContent?.trim() || elements(document, 'rte')[0]?.getElementsByTagNameNS('*', 'name')[0]?.textContent?.trim() || elements(document, 'metadata')[0]?.getElementsByTagNameNS('*', 'name')[0]?.textContent?.trim() || fallbackName;
+  const nameOf = (tag: string) => elements(document, tag)[0]?.getElementsByTagNameNS('*', 'name')[0]?.textContent?.trim();
+  // Avec plusieurs traces (une par étape), le nom du parcours entier est celui du fichier, pas celui de la première.
+  const name = (elements(document, 'trk').length > 1 ? nameOf('metadata') : undefined) || nameOf('trk') || nameOf('rte') || nameOf('metadata') || fallbackName;
   return { name: name.slice(0, 100), points, boundaries, route };
 }

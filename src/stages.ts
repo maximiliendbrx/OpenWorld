@@ -10,6 +10,11 @@ export function stageRange(points: Point[], boundaries: string[], stage: number 
   };
 }
 
+/** Portions du tracé de chaque étape : `route.legs.slice(start, end)`. */
+export function stageRanges(points: Point[], boundaries: string[]): { start: number; end: number }[] {
+  return Array.from({ length: boundaries.length + 1 }, (_, stage) => stageRange(points, boundaries, stage));
+}
+
 /** Après « Annuler » ou « Rétablir », la vue reste la même ; si l’étape affichée n’existe plus, on passe à la dernière. */
 export function stageAfterHistory(stage: number | null, boundaryCount: number): number | null {
   return stage === null ? null : Math.min(stage, boundaryCount);

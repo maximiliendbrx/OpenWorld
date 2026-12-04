@@ -9,6 +9,7 @@ import LatinBaseLayer from './LatinBaseLayer';
 import { ActivityIcon } from './NewRouteModal';
 import RouteLines from './RouteLines';
 import { createGpx, routeSections } from './routing';
+import { stageRanges } from './stages';
 import type { Snapshot } from './storage';
 
 export const activityLabel = (activity: CatalogRoute['activity']) => activity === 'road' ? 'Route' : activity === 'gravel' ? 'Gravel' : 'VTT';
@@ -35,8 +36,8 @@ export default function CatalogRouteView({ item, onBack, onEdit }: { item: Catal
   const sections = useMemo(() => snapshot ? routeSections(snapshot.points, snapshot.cached.route) : [], [snapshot]);
   const bounds = useMemo(() => route ? L.latLngBounds(route.coordinates) : null, [route]);
   const download = () => {
-    if (!route) return;
-    const url = URL.createObjectURL(new Blob([createGpx(route, item.name)], { type: 'application/gpx+xml' }));
+    if (!route || !snapshot) return;
+    const url = URL.createObjectURL(new Blob([createGpx(route, item.name, stageRanges(snapshot.points, snapshot.boundaries))], { type: 'application/gpx+xml' }));
     const link = document.createElement('a'); link.href = url; link.download = `${item.name.replace(/[^a-zA-Z0-9à-ÿ_-]+/g, '-').slice(0, 70) || 'horizonsgpx'}.gpx`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const edit = () => {

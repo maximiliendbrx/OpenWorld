@@ -18,7 +18,7 @@ type Imported = { routes: number; lists: number; failures: string[] };
 
 const MAX_FILES = 100;
 const isKmz = (name: string) => /\.(kmz|kml)$/i.test(name);
-const maxSize = (name: string) => (isKmz(name) ? 30 : 10) * 1024 * 1024;
+const MAX_FILE_BYTES = 30 * 1024 * 1024;
 const RENAME = { folder: backend.renameFolder, route: backend.renameRoute, list: backend.renameList };
 const MOVE = { folder: backend.moveFolder, route: backend.moveRoute, list: backend.moveList };
 const DELETE = { folder: backend.deleteFolder, route: backend.deleteRoute, list: backend.deleteList };
@@ -136,7 +136,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
       report(i);
       const file = files[i];
       try {
-        if (file.size > maxSize(file.name)) throw new Error(`fichier de plus de ${maxSize(file.name) / 1024 / 1024} Mo`);
+        if (file.size > MAX_FILE_BYTES) throw new Error(`fichier de plus de ${MAX_FILE_BYTES / 1024 / 1024} Mo`);
         const { route, list } = entriesFromFile(new Uint8Array(await file.arrayBuffer()), file.name, activity);
         if (route) { await backend.publishRoute(here, route); result.routes++; }
         if (list) { await backend.publishList(here, list); result.lists++; }

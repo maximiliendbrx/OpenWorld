@@ -1,5 +1,5 @@
 import { compactRoute } from './compact';
-import { importGpx } from './gpx';
+import { importGpx, MAX_STAGES } from './gpx';
 import { readKmzContent, type LinePoint } from './kmz';
 import { MAX_COLLECTION_POINTS, isLibraryPoint, pointsFromImport, type Collection, type LibraryPoint } from './library';
 import { routeKey, type Activity, type Route } from './routing';
@@ -107,7 +107,7 @@ export function entriesFromFile(bytes: Uint8Array, fileName: string, activity: A
   const { points, lines } = readKmzContent(bytes, makeId);
   const name = fileName.replace(/\.(kmz|kml)$/i, '').replace(/_+/g, ' ').trim().slice(0, MAX_NAME) || 'Sans nom';
   if (!points.length && !lines.length) throw new Error('Ce fichier ne contient ni tracé ni point.');
-  if (lines.length > 25) throw new Error('Ce fichier contient plus de 25 tracés séparés.');
+  if (lines.length > MAX_STAGES) throw new Error(`Ce fichier contient plus de ${MAX_STAGES} tracés séparés.`);
   if (points.length > MAX_COLLECTION_POINTS) throw new Error(`Ce fichier contient plus de ${MAX_COLLECTION_POINTS} points.`);
   return {
     ...(lines.length ? { route: entryFromGpx(linesToGpx(lines, name), `${name}.gpx`, activity) } : {}),

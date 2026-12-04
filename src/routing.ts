@@ -388,13 +388,23 @@ export function majorRoadDistance(messages: unknown): number | undefined {
   return classified ? total : undefined;
 }
 const escapeXml = (value: string) => value.replace(/[<>&"']/g, c => ({ '<':'&lt;', '>':'&gt;', '&':'&amp;', '"':'&quot;', "'":'&apos;' }[c]!));
-export function createGpx(route: Route, name: string): string {
-  if (!route.legs.some(leg => leg.length === 0)) return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="HorizonsGPX" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${escapeXml(name)}</name></metadata><trk><name>${escapeXml(name)}</name><trkseg>${route.coordinates.map(([lat, lon], i) => `<trkpt lat="${lat}" lon="${lon}">${Number.isFinite(route.elevations?.[i]) ? `<ele>${route.elevations![i]}</ele>` : ''}</trkpt>`).join('')}</trkseg></trk></gpx>`;
+/** Lignes continues d’un parcours entre deux portions, au format GPX. */
+function gpxSegments(route: Route, start: number, end: number): string[] {
   const segments: string[][] = [[]];
-  route.legs.forEach((leg, index) => {
+  route.legs.slice(start, end).forEach((leg, offset) => {
     if (!leg.length) { if (segments[segments.length - 1].length) segments.push([]); return; }
     const current = segments[segments.length - 1];
-    leg.forEach(([lat, lon], i) => { if (i === 0 && current.length) return; const ele = route.legElevations?.[index]?.[i]; current.push(`<trkpt lat="${lat}" lon="${lon}">${Number.isFinite(ele) ? `<ele>${ele}</ele>` : ''}</trkpt>`); });
+    leg.forEach(([lat, lon], i) => { if (i === 0 && current.length) return; const ele = route.legElevations?.[start + offset]?.[i]; current.push(`<trkpt lat="${lat}" lon="${lon}">${Number.isFinite(ele) ? `<ele>${ele}</ele>` : ''}</trkpt>`); });
   });
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="HorizonsGPX" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${escapeXml(name)}</name></metadata><trk><name>${escapeXml(name)}</name>${segments.filter(s => s.length).map(s => `<trkseg>${s.join('')}</trkseg>`).join('')}</trk></gpx>`;
+  return segments.filter(segment => segment.length).map(segment => `<trkseg>${segment.join('')}</trkseg>`);
+}
+const gpxDocument = (name: string, tracks: { name: string; segments: string[] }[]) => `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="HorizonsGPX" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${escapeXml(name)}</name></metadata>${tracks.map(track => `<trk><name>${escapeXml(track.name)}</name>${track.segments.join('')}</trk>`).join('')}</gpx>`;
+/** Avec plusieurs étapes (`stages`), le fichier contient une trace nommée par étape. */
+export function createGpx(route: Route, name: string, stages: { start: number; end: number }[] = []): string {
+  if (stages.length > 1) {
+    const tracks = stages.map(({ start, end }, i) => ({ name: `${name} – Étape ${i + 1}`, segments: gpxSegments(route, start, end) })).filter(track => track.segments.length);
+    if (tracks.length > 1) return gpxDocument(name, tracks);
+  }
+  if (!route.legs.some(leg => leg.length === 0)) return gpxDocument(name, [{ name, segments: [`<trkseg>${route.coordinates.map(([lat, lon], i) => `<trkpt lat="${lat}" lon="${lon}">${Number.isFinite(route.elevations?.[i]) ? `<ele>${route.elevations![i]}</ele>` : ''}</trkpt>`).join('')}</trkseg>`] }]);
+  return gpxDocument(name, [{ name, segments: gpxSegments(route, 0, route.legs.length) }]);
 }
