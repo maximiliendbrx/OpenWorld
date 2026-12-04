@@ -19,9 +19,10 @@ export default function CatalogRouteView({ item, onBack, onEdit }: { item: Catal
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [copyError, setCopyError] = useState('');
+  const [shown, setShown] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
-    setError(''); setSnapshot(null);
+    setError(''); setSnapshot(null); setShown(null);
     readCatalogRoute(item.id)
       .then(value => { if (active) setSnapshot(readCatalogSnapshot(value)); })
       .catch(() => { if (active) setError('Impossible d’ouvrir ce parcours. Vérifiez votre connexion.'); });
@@ -42,11 +43,11 @@ export default function CatalogRouteView({ item, onBack, onEdit }: { item: Catal
     {error ? <p className="home-empty" role="alert">{error} <button type="button" className="catalog-button" onClick={() => setAttempt(n => n + 1)}>Réessayer</button></p>
       : !route ? <p className="home-empty" role="status"><LoaderCircle className="spin" size={17}/> Chargement du tracé…</p>
       : <>
-        <RouteDetails name={item.name} points={snapshot!.points} boundaries={snapshot!.boundaries} route={route}/>
+        <RouteDetails name={item.name} activity={item.activity} onStageChange={setShown} points={snapshot!.points} boundaries={snapshot!.boundaries} route={route}/>
         <div className="catalog-actions">
           <button type="button" className="catalog-primary" onClick={edit}><Pencil size={16}/> Modifier dans mes parcours</button>
           <button type="button" className="catalog-button" onClick={download}><Download size={16}/> Télécharger le GPX</button>
-          <ShareImageButton name={item.name} activity={item.activity} points={snapshot!.points} boundaries={snapshot!.boundaries} route={route}/>
+          <ShareImageButton stage={shown} name={item.name} activity={item.activity} points={snapshot!.points} boundaries={snapshot!.boundaries} route={route}/>
         </div>
         {copyError && <p className="catalog-error" role="alert">{copyError}</p>}
         <p className="catalog-lock"><Lock size={13}/> L’original reste intact : « Modifier » en enregistre une copie dans « Mes parcours ».</p>

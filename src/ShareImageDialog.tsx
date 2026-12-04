@@ -9,9 +9,9 @@ import { cardFigures, DEFAULT_SPEED, estimatedSeconds, formatDuration, parseSpee
 const COLORS = [{ label: 'Orange', value: '#f4610b' }, { label: 'Vert', value: '#207256' }, { label: 'Bleu', value: '#1f5fd1' }];
 
 /** Fabrique une image carrée du parcours (ou d’une étape) à télécharger ou partager. */
-export default function ShareImageDialog({ name, activity, points, boundaries, route, onClose }: { name: string; activity: Activity; points: Point[]; boundaries: string[]; route: Route; onClose: () => void }) {
+export default function ShareImageDialog({ name, activity, points, boundaries, route, initialStage = null, onClose }: { name: string; activity: Activity; points: Point[]; boundaries: string[]; route: Route; initialStage?: number | null; onClose: () => void }) {
   const stages = useMemo(() => stagesOf(route, points, boundaries), [route, points, boundaries]);
-  const [stage, setStage] = useState<number | null>(null);
+  const [stage, setStage] = useState<number | null>(() => initialStage !== null && stages[initialStage]?.route ? initialStage : null);
   const part = stage === null ? route : stages[stage].route!;
   const stats = useMemo(() => stage === null ? totalStats(route, stages) : stages[stage].stats, [stage, route, stages]);
   const [withTime, setWithTime] = useState(false);
@@ -58,10 +58,10 @@ export default function ShareImageDialog({ name, activity, points, boundaries, r
   return <div className="modal-backdrop" onClick={onClose}><div className="help-modal share-modal" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
     <button type="button" autoFocus className="modal-close icon-button" aria-label="Fermer" onClick={onClose}><X size={18}/></button>
     <h2 id="share-title"><Share2 size={20}/> Image à partager</h2>
+    {stages.length > 1 && <div className="share-options share-part"><label>Partie du parcours<select value={stage ?? 'all'} onChange={e => setStage(e.target.value === 'all' ? null : Number(e.target.value))}><option value="all">Tout le parcours</option>{stages.map((item, i) => item.route && <option key={i} value={i}>Étape {i + 1}</option>)}</select></label></div>}
     <div className="share-preview">{image ? <img src={image.url} alt={`Visuel du parcours ${label}`}/> : error ? <p role="alert">{error} <button type="button" className="catalog-button" onClick={() => setAttempt(n => n + 1)}>Réessayer</button></p> : <p role="status"><LoaderCircle className="spin" size={18}/> Préparation de l’image…</p>}</div>
     {image && error && <p className="catalog-error" role="alert">{error}</p>}
     <div className="share-options">
-      {stages.length > 1 && <label>Partie du parcours<select value={stage ?? 'all'} onChange={e => setStage(e.target.value === 'all' ? null : Number(e.target.value))}><option value="all">Tout le parcours</option>{stages.map((item, i) => item.route && <option key={i} value={i}>Étape {i + 1}</option>)}</select></label>}
       <fieldset><legend>Couleur du tracé</legend>{COLORS.map(item => <button type="button" key={item.value} className="share-color" aria-pressed={color === item.value} onClick={() => setColor(item.value)}><span style={{ background: item.value }}/>{item.label}</button>)}</fieldset>
       <label className="share-check"><input type="checkbox" checked={withLogo} onChange={e => setWithLogo(e.target.checked)}/> Logo HorizonsGPX</label>
       <label className="share-check"><input type="checkbox" checked={withName} onChange={e => setWithName(e.target.checked)}/> Nom du parcours</label>
