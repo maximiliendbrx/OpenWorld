@@ -70,7 +70,7 @@ function shade(context: CanvasRenderingContext2D, from: number, to: number, stre
   context.fillStyle = gradient; context.fillRect(0, Math.min(from, to), CARD_SIZE, Math.abs(to - from));
 }
 
-/** Compose l’image carrée : carte, tracé, repères, chiffres, et au choix le logo (juste au-dessus des chiffres) et le nom du parcours. */
+/** Compose l’image carrée : carte, tracé, repères, chiffres, et au choix le logo (à gauche, juste au-dessus des chiffres) et le nom du parcours. */
 export function drawCard(target: HTMLCanvasElement, shot: MapShot, { color, figures, title, logo }: { color: string; figures: Figure[]; title: string; logo: HTMLImageElement | null }) {
   target.width = target.height = CARD_SIZE;
   const context = target.getContext('2d')!;
@@ -88,7 +88,7 @@ export function drawCard(target: HTMLCanvasElement, shot: MapShot, { color, figu
   shot.starts.forEach((at, i) => dot(context, at, '#28583e', numbered ? 20 : 13, numbered ? String(i + 1) : undefined));
   context.fillStyle = '#fff'; context.textAlign = 'left';
   if (title) { const shown = fitted(context, title, 700, 54, 36, CARD_SIZE - 112); context.fillText(shown, 56, 98); }
-  if (logo) { const width = 290, height = width * logo.height / logo.width; context.drawImage(logo, (CARD_SIZE - width) / 2, 906 - height, width, height); }
+  if (logo) { const width = 290, height = width * logo.height / logo.width; context.drawImage(logo, 56, 906 - height, width, height); }
   const column = CARD_SIZE / Math.max(1, figures.length);
   context.textAlign = 'center';
   figures.forEach((figure, i) => {
