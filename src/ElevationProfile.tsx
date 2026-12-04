@@ -1,12 +1,25 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { hasElevation, type Route } from './routing';
 
-type Sample = { d: number; ele: number; at: [number, number] };
+/** `jump` : ce relevé ouvre un nouveau tracé, sans liaison avec le précédent (étapes issues de fichiers distincts). */
+type Sample = { d: number; ele: number; at: [number, number]; jump?: boolean };
 const RAD = Math.PI / 180;
 function haversine(a: [number, number], b: [number, number]): number {
   const dLat = (b[0] - a[0]) * RAD, dLon = (b[1] - a[1]) * RAD;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin(dLon / 2) ** 2;
   return 12_742_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+/** Positions, dans `route.coordinates`, des débuts de tracé qui suivent une coupure. */
+function jumps(route: Route): Set<number> {
+  const found = new Set<number>(), legs = route.legs ?? [];
+  if (!legs.some(leg => leg.length === 0)) return found;
+  let count = 0;
+  legs.forEach((leg, index) => {
+    const previous = legs[index - 1];
+    if (previous && !previous.length && leg.length && count) found.add(count);
+    count += Math.max(0, leg.length - (previous?.length ? 1 : 0));
+  });
+  return count === route.coordinates.length ? found : new Set();
 }
 /** Courbe altitude/distance : distances cumulées calées sur la distance annoncée, trous d'altitude comblés, allégée en gardant les sommets et les creux. */
 function buildFull(route: Route): Sample[] | null {
@@ -14,15 +27,15 @@ function buildFull(route: Route): Sample[] | null {
   if (!elevations || elevations.length !== coordinates.length || coordinates.length < 2 || !hasElevation(route)) return null;
   const known = elevations.filter(value => value != null).length;
   if (known < coordinates.length * 0.9) return null;
-  const cumulative = [0];
-  for (let i = 1; i < coordinates.length; i++) cumulative.push(cumulative[i - 1] + haversine(coordinates[i - 1], coordinates[i]));
+  const cumulative = [0], cuts = jumps(route);
+  for (let i = 1; i < coordinates.length; i++) cumulative.push(cumulative[i - 1] + (cuts.has(i) ? 0 : haversine(coordinates[i - 1], coordinates[i])));
   const total = cumulative[cumulative.length - 1];
   const scale = total > 0 && route.distance > 0 ? route.distance / total : 1;
   const filled: number[] = [];
   let last: number | null = null;
   elevations.forEach(value => { if (value != null) last = value; filled.push(last ?? NaN); });
   const first = filled.find(Number.isFinite) ?? 0;
-  const all: Sample[] = coordinates.map((at, i) => ({ d: cumulative[i] * scale, ele: Number.isFinite(filled[i]) ? filled[i] : first, at }));
+  const all: Sample[] = coordinates.map((at, i) => ({ d: cumulative[i] * scale, ele: Number.isFinite(filled[i]) ? filled[i] : first, at, ...(cuts.has(i) ? { jump: true } : {}) }));
   return all;
 }
 function downsample(all: Sample[], maxSamples = 700): Sample[] {
@@ -45,7 +58,8 @@ export function buildProfile(route: Route, maxSamples = 700): Sample[] | null {
 /** Dénivelés positif et négatif cumulés sur un tronçon, en ignorant les variations inférieures à `threshold` mètres (bruit des relevés). */
 export function climb(samples: Sample[], threshold = 2): { up: number; down: number } {
   let up = 0, down = 0, reference = samples[0]?.ele ?? 0;
-  for (const { ele } of samples) {
+  for (const { ele, jump } of samples) {
+    if (jump) { reference = ele; continue; }
     if (ele - reference >= threshold) { up += ele - reference; reference = ele; }
     else if (reference - ele >= threshold) { down += reference - ele; reference = ele; }
   }

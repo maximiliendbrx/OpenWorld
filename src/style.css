@@ -227,3 +227,13 @@ header nav button{white-space:nowrap}
 @media(min-width:661px) and (max-width:760px){header{gap:10px;padding:0 10px}header nav{gap:11px}header nav button{font-size:12px}header .brand-logo{height:25px}}
 @media(min-width:661px){.user-dropdown button.menu-phone{display:none}}
 @media(max-width:660px){header nav{display:none}}
+/* Fiche d’un parcours : actions, choix de l’étape affichée et liste des étapes. */
+.sheet-date{display:block;margin-top:6px;font-size:12px;color:#8a9a8c}.sheet-actions{margin:0 0 16px}
+.sheet-tabs{display:flex;gap:6px;overflow-x:auto;padding:10px;border-bottom:1px solid #dfe8db;scrollbar-width:thin}.sheet-tabs button{flex:none;padding:8px 12px;border:1px solid #dce4d8;border-radius:6px;background:#fff;color:#28583e;font-size:12px;font-weight:600}.sheet-tabs button[aria-pressed=true]{background:#28583e;border-color:#28583e;color:#fff}
+.sheet-stages h2{font-size:20px;margin:28px 0 12px}.sheet-stages ol{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.sheet-stages li{position:relative;border:1px solid #dfe8db;border-radius:12px;background:#fff;overflow:hidden}.sheet-stages li.active{border-color:#28583e;box-shadow:0 0 0 1px #28583e}
+.stage-card{display:block;width:100%;border:0;background:none;padding:14px 16px 0;text-align:left;color:#243d34}.stage-card:hover:not(:disabled){background:#f6f8f3}.stage-card:disabled{padding-bottom:14px}.stage-card strong{display:block;font-size:15px;margin-bottom:6px;padding-right:96px}.stage-card .catalog-stats{font-size:13px}.stage-card .catalog-stats b{font-size:15px}
+.stage-spark{display:block;width:calc(100% + 32px);height:48px;margin:8px -16px 0}
+.sheet-stages .stage-download{position:absolute;top:8px;right:8px;min-height:32px;padding:0 10px;font-size:12px}
+.stage-pin span{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border:2px solid #fff;border-radius:50%;background:#28583e;color:#fff;font-size:11px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+@media(max-width:700px){.catalog-map .elevation-profile{display:grid}.catalog-map .elevation-profile.empty{display:flex}.catalog-map .profile-plot{touch-action:pan-y}}
