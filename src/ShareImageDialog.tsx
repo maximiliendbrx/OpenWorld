@@ -4,7 +4,7 @@ import { downloadBlob, fileName } from './download';
 import { drawCard, loadLogo, shootMap, type MapShot } from './renderCard';
 import { stagesOf, totalStats } from './routeStats';
 import { continuousSegments, type Activity, type Point, type Route } from './routing';
-import { cardFigures, estimatedSeconds, formatDuration } from './shareCard';
+import { cardFigures, DEFAULT_SPEED, estimatedSeconds, formatDuration, parseSpeed } from './shareCard';
 
 const COLORS = [{ label: 'Orange', value: '#f4610b' }, { label: 'Vert', value: '#207256' }, { label: 'Bleu', value: '#1f5fd1' }];
 
@@ -14,12 +14,12 @@ export default function ShareImageDialog({ name, activity, points, boundaries, r
   const [stage, setStage] = useState<number | null>(null);
   const part = stage === null ? route : stages[stage].route!;
   const stats = useMemo(() => stage === null ? totalStats(route, stages) : stages[stage].stats, [stage, route, stages]);
-  const estimate = formatDuration(estimatedSeconds(stats.distance, stats.up, activity));
-  /** `null` : on garde l’estimation. */
-  const [typed, setTyped] = useState<string | null>(null);
+  const [withTime, setWithTime] = useState(false);
+  const [average, setAverage] = useState(String(DEFAULT_SPEED[activity]));
+  const speed = parseSpeed(average);
   const [color, setColor] = useState(COLORS[0].value);
   const [withName, setWithName] = useState(false);
-  const [withLogo, setWithLogo] = useState(false);
+  const [withLogo, setWithLogo] = useState(true);
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [shot, setShot] = useState<{ part: Route; map: MapShot } | null>(null);
   const [error, setError] = useState('');
@@ -43,10 +43,10 @@ export default function ShareImageDialog({ name, activity, points, boundaries, r
     if (!shot || shot.part !== part) return;
     let active = true;
     const canvas = document.createElement('canvas');
-    drawCard(canvas, shot.map, { color, figures: cardFigures({ distance: stats.distance, up: stats.up, time: typed ?? estimate, estimated: typed === null }), title: withName ? label : '', logo: withLogo ? logo : null });
+    drawCard(canvas, shot.map, { color, figures: cardFigures({ distance: stats.distance, up: stats.up, speed: withTime ? speed : null }), title: withName ? label : '', logo: withLogo ? logo : null });
     canvas.toBlob(blob => { if (active && blob) setImage({ blob, url: URL.createObjectURL(blob) }); }, 'image/png');
     return () => { active = false; };
-  }, [shot, part, color, typed, estimate, withName, withLogo, logo, label, stats]);
+  }, [shot, part, color, withTime, speed, withName, withLogo, logo, label, stats]);
   useEffect(() => () => { if (image) URL.revokeObjectURL(image.url); }, [image]);
   const file = fileName(name, stage, 'png', '-visuel');
   const shareable = Boolean(image && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([image.blob], file, { type: 'image/png' })] }));
@@ -61,11 +61,12 @@ export default function ShareImageDialog({ name, activity, points, boundaries, r
     <div className="share-preview">{image ? <img src={image.url} alt={`Visuel du parcours ${label}`}/> : error ? <p role="alert">{error} <button type="button" className="catalog-button" onClick={() => setAttempt(n => n + 1)}>Réessayer</button></p> : <p role="status"><LoaderCircle className="spin" size={18}/> Préparation de l’image…</p>}</div>
     {image && error && <p className="catalog-error" role="alert">{error}</p>}
     <div className="share-options">
-      {stages.length > 1 && <label>Partie du parcours<select value={stage ?? 'all'} onChange={e => { setStage(e.target.value === 'all' ? null : Number(e.target.value)); setTyped(null); }}><option value="all">Tout le parcours</option>{stages.map((item, i) => item.route && <option key={i} value={i}>Étape {i + 1}</option>)}</select></label>}
-      <label>Temps affiché<input type="text" maxLength={20} value={typed ?? estimate} onChange={e => setTyped(e.target.value)}/><small>{typed === null ? 'Estimation : écrivez votre vrai temps, ou videz le champ pour le masquer.' : <button type="button" onClick={() => setTyped(null)}>Revenir à l’estimation</button>}</small></label>
+      {stages.length > 1 && <label>Partie du parcours<select value={stage ?? 'all'} onChange={e => setStage(e.target.value === 'all' ? null : Number(e.target.value))}><option value="all">Tout le parcours</option>{stages.map((item, i) => item.route && <option key={i} value={i}>Étape {i + 1}</option>)}</select></label>}
       <fieldset><legend>Couleur du tracé</legend>{COLORS.map(item => <button type="button" key={item.value} className="share-color" aria-pressed={color === item.value} onClick={() => setColor(item.value)}><span style={{ background: item.value }}/>{item.label}</button>)}</fieldset>
-      <label className="share-check"><input type="checkbox" checked={withName} onChange={e => setWithName(e.target.checked)}/> Nom du parcours</label>
       <label className="share-check"><input type="checkbox" checked={withLogo} onChange={e => setWithLogo(e.target.checked)}/> Logo HorizonsGPX</label>
+      <label className="share-check"><input type="checkbox" checked={withName} onChange={e => setWithName(e.target.checked)}/> Nom du parcours</label>
+      <label className="share-check"><input type="checkbox" checked={withTime} onChange={e => setWithTime(e.target.checked)}/> Temps estimé</label>
+      {withTime && <label>Moyenne visée (km/h)<input type="text" inputMode="decimal" maxLength={4} value={average} aria-invalid={speed === null} onChange={e => setAverage(e.target.value)}/><small>{speed === null ? 'Indiquez une moyenne entre 5 et 60 km/h pour afficher le temps.' : `Temps estimé : ${formatDuration(estimatedSeconds(stats.distance, speed))}.`}</small></label>}
     </div>
     <div className="catalog-actions share-actions">
       <button type="button" className="catalog-primary" disabled={!image} onClick={() => image && downloadBlob(image.blob, file)}><Download size={16}/> Télécharger l’image</button>

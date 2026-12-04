@@ -23,7 +23,7 @@ export async function shootMap(lines: Coordinate[][], starts: Coordinate[]): Pro
   try {
     const bounds = new maplibre.LngLatBounds();
     for (const line of lines) for (const [lat, lng] of line) bounds.extend([lng, lat]);
-    map = new maplibre.Map({ container: holder, style: STYLE_URL, bounds, fitBoundsOptions: { padding: { top: 106, left: 48, right: 48, bottom: 150 }, maxZoom: 15 }, interactive: false, attributionControl: false, pixelRatio: SCALE, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true } });
+    map = new maplibre.Map({ container: holder, style: STYLE_URL, bounds, fitBoundsOptions: { padding: { top: 78, left: 48, right: 48, bottom: 150 }, maxZoom: 15 }, interactive: false, attributionControl: false, pixelRatio: SCALE, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true } });
     const ready = map;
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Le fond de carte met trop de temps à répondre.')), 30_000);
@@ -70,14 +70,14 @@ function shade(context: CanvasRenderingContext2D, from: number, to: number, stre
   context.fillStyle = gradient; context.fillRect(0, Math.min(from, to), CARD_SIZE, Math.abs(to - from));
 }
 
-/** Compose l’image carrée : carte, tracé, repères, chiffres, et au choix le nom du parcours et le logo. */
+/** Compose l’image carrée : carte, tracé, repères, chiffres, et au choix le logo (juste au-dessus des chiffres) et le nom du parcours. */
 export function drawCard(target: HTMLCanvasElement, shot: MapShot, { color, figures, title, logo }: { color: string; figures: Figure[]; title: string; logo: HTMLImageElement | null }) {
   target.width = target.height = CARD_SIZE;
   const context = target.getContext('2d')!;
   context.drawImage(shot.canvas, 0, 0);
   // Les voiles sombres passent sous le tracé, qui garde ainsi sa couleur.
   shade(context, CARD_SIZE - 440, CARD_SIZE, 0.88);
-  if (title || logo) shade(context, title && logo ? 300 : 220, 0, 0.8);
+  if (title) shade(context, 220, 0, 0.8);
   context.lineJoin = context.lineCap = 'round';
   for (const [stroke, width] of [['rgba(255,255,255,0.92)', 17], [color, 9]] as const) {
     context.strokeStyle = stroke; context.lineWidth = width;
@@ -86,16 +86,15 @@ export function drawCard(target: HTMLCanvasElement, shot: MapShot, { color, figu
   dot(context, shot.arrival, '#a23d2e', 13);
   const numbered = shot.starts.length > 1;
   shot.starts.forEach((at, i) => dot(context, at, '#28583e', numbered ? 20 : 13, numbered ? String(i + 1) : undefined));
-  let top = 52;
-  if (logo) { const width = 360, height = width * logo.height / logo.width; context.drawImage(logo, 56, top, width, height); top += height + 26; }
   context.fillStyle = '#fff'; context.textAlign = 'left';
-  if (title) { const shown = fitted(context, title, 700, 54, 36, CARD_SIZE - 112); context.fillText(shown, 56, top + 46); }
+  if (title) { const shown = fitted(context, title, 700, 54, 36, CARD_SIZE - 112); context.fillText(shown, 56, 98); }
+  if (logo) { const width = 290, height = width * logo.height / logo.width; context.drawImage(logo, (CARD_SIZE - width) / 2, 906 - height, width, height); }
   const column = CARD_SIZE / Math.max(1, figures.length);
   context.textAlign = 'center';
   figures.forEach((figure, i) => {
     const x = column * (i + 0.5);
-    context.fillStyle = 'rgba(255,255,255,0.86)'; context.font = '500 34px "DM Sans", sans-serif'; context.fillText(figure.label, x, 922);
-    context.fillStyle = '#fff'; const value = fitted(context, figure.value, 700, 66, 40, column - 28); context.fillText(value, x, 996);
+    context.fillStyle = 'rgba(255,255,255,0.86)'; context.font = '500 27px "DM Sans", sans-serif'; context.fillText(figure.label, x, 956);
+    context.fillStyle = '#fff'; const value = fitted(context, figure.value, 700, 50, 34, column - 28); context.fillText(value, x, 1012);
   });
   // Mention obligatoire des auteurs du fond de carte.
   context.fillStyle = 'rgba(255,255,255,0.7)'; context.font = '400 17px "DM Sans", sans-serif'; context.textAlign = 'right';

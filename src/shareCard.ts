@@ -3,13 +3,16 @@ import type { Activity } from './routing';
 /** Côté de l’image carrée, en pixels (format des réseaux sociaux). */
 export const CARD_SIZE = 1080;
 
-/** Allure moyenne prise pour estimer un temps : vitesse sur le plat (m/h) et dénivelé grimpé par heure supplémentaire (m). */
-const PACE: Record<Activity, { flat: number; climb: number }> = { road: { flat: 27_000, climb: 1200 }, gravel: { flat: 21_000, climb: 1000 }, mtb: { flat: 15_000, climb: 800 } };
+/** Moyenne proposée au départ, en km/h ; chacun la remplace par celle qu’il vise. */
+export const DEFAULT_SPEED: Record<Activity, number> = { road: 27, gravel: 21, mtb: 15 };
 
-export function estimatedSeconds(distance: number, up: number | null, activity: Activity): number {
-  const { flat, climb } = PACE[activity];
-  return Math.round((distance / flat + (up ?? 0) / climb) * 3600);
+/** Moyenne saisie (« 28 » ou « 27,5 ») en km/h ; `null` si elle n’est pas plausible à vélo. */
+export function parseSpeed(text: string): number | null {
+  const value = /^\s*\d{1,2}([.,]\d)?\s*$/.test(text) ? Number(text.trim().replace(',', '.')) : NaN;
+  return value >= 5 && value <= 60 ? value : null;
 }
+
+export const estimatedSeconds = (distance: number, speed: number) => Math.round(distance / (speed * 1000) * 3600);
 
 /** « 2 h 39 min », « 3 h » ou « 45 min ». */
 export function formatDuration(seconds: number): string {
@@ -20,10 +23,10 @@ export function formatDuration(seconds: number): string {
 
 export type Figure = { label: string; value: string };
 
-/** Les chiffres inscrits sur l’image ; un dénivelé inconnu ou un temps vidé ne sont pas affichés. */
-export function cardFigures({ distance, up, time, estimated }: { distance: number; up: number | null; time: string; estimated: boolean }): Figure[] {
+/** Les chiffres inscrits sur l’image. `speed` : moyenne visée pour afficher le temps estimé, `null` pour ne pas l’afficher. */
+export function cardFigures({ distance, up, speed }: { distance: number; up: number | null; speed: number | null }): Figure[] {
   const figures: Figure[] = [{ label: 'Distance', value: `${(distance / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: true })} km` }];
   if (up !== null) figures.push({ label: 'D+', value: `${up.toLocaleString('fr-FR')} m` });
-  if (time.trim()) figures.push({ label: estimated ? 'Temps estimé' : 'Temps', value: time.trim().slice(0, 20) });
+  if (speed !== null) figures.push({ label: `Temps à ${speed.toLocaleString('fr-FR')} km/h`, value: formatDuration(estimatedSeconds(distance, speed)) });
   return figures;
 }
