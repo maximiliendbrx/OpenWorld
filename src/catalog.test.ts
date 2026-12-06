@@ -1,7 +1,7 @@
 import { DOMParser as XmlParser } from '@xmldom/xmldom';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
-import { catalogEntry, childFolders, destinations, entriesFromFile, entryFromGpx, folderPath, isEmptyFolder, itemCount, listEntry, personalCopy, personalList, readCatalogPoints, readCatalogSnapshot, subtree, type CatalogFolder, type CatalogRoute } from './catalog';
+import { addableFolders, catalogEntry, childFolders, destinations, entriesFromFile, entryFromGpx, folderPath, isEmptyFolder, itemCount, listEntry, personalCopy, personalList, readCatalogPoints, readCatalogSnapshot, subtree, type CatalogFolder, type CatalogRoute } from './catalog';
 import { isCollection } from './library';
 import { createGpx } from './routing';
 import { readSaved, writeSaved } from './storage';
@@ -19,6 +19,18 @@ const route = (id: string, folderId: string | null): CatalogRoute => ({ id, fold
 const routes = [route('a', 'e2'), route('b', 'y26'), route('c', null)];
 
 const gpx = (segments = 1) => `<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Étape 1</name>${Array.from({ length: segments }, (_, s) => `<trkseg>${Array.from({ length: 60 }, (_, i) => `<trkpt lat="${45 + s + i * 0.001}" lon="${6 + (i % 3) * 0.001}"><ele>${100 + i}</ele></trkpt>`).join('')}</trkseg>`).join('')}</trk></gpx>`;
+
+describe('dossiers où l’on peut ajouter', () => {
+  it('accorde le dossier et tous ses sous-dossiers, rien de plus', () => {
+    expect([...addableFolders(folders, ['y26'])].sort()).toEqual(['e10', 'e2', 'y26']);
+    expect(addableFolders(folders, ['y26']).has('tour')).toBe(false);
+    expect(addableFolders(folders, ['y26']).has('cols')).toBe(false);
+  });
+  it('combine plusieurs accords et ignore un dossier disparu', () => {
+    expect([...addableFolders(folders, ['cols', 'e2', 'supprimé'])].sort()).toEqual(['cols', 'e2']);
+    expect(addableFolders(folders, []).size).toBe(0);
+  });
+});
 
 describe('dossiers de la bibliothèque', () => {
   it('classe les dossiers par nom en respectant les nombres', () => {

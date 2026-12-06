@@ -27,16 +27,41 @@ export async function isCatalogAdmin(userId: string): Promise<boolean> {
   return !error && Boolean(data);
 }
 
+/** Dossiers où un administrateur a autorisé cette personne à ajouter (vide si le script des contributeurs n’est pas en place). */
+export async function contributorFolders(userId: string): Promise<string[]> {
+  const { data, error } = await supabase.from('openworld_catalog_contributors').select('folder_id').eq('user_id', userId);
+  return error || !data ? [] : data.map(row => row.folder_id as string);
+}
+
+export type Contributor = { userId: string; email: string };
+export async function listContributors(folderId: string): Promise<Contributor[]> {
+  const { data, error } = await supabase.rpc('openworld_catalog_contributors_list', { target: folderId });
+  if (error) throw error;
+  return (data as Row[]).map(row => ({ userId: row.user_id, email: row.email }));
+}
+/** « not_found » : aucun compte confirmé n’utilise cette adresse. */
+export async function addContributor(folderId: string, address: string): Promise<'ok' | 'not_found'> {
+  const { data, error } = await supabase.rpc('openworld_catalog_contributor_add', { target: folderId, address });
+  if (error) throw error;
+  return data === 'ok' ? 'ok' : 'not_found';
+}
+export async function removeContributor(folderId: string, userId: string): Promise<void> {
+  const { error } = await supabase.rpc('openworld_catalog_contributor_remove', { target: folderId, member: userId });
+  if (error) throw error;
+}
+
 export async function listCatalog(): Promise<{ folders: CatalogFolder[]; routes: CatalogRoute[]; lists: CatalogList[] }> {
+  // L’auteur (created_by) n’existe qu’une fois le script des contributeurs exécuté : sans lui, la bibliothèque reste lisible.
+  const withAuthor = (table: string, columns: string) => readAll(table, `${columns},created_by`).catch(() => readAll(table, columns));
   const [folders, routes, lists] = await Promise.all([
     readAll('openworld_catalog_folders', 'id,parent_id,name'),
-    readAll('openworld_catalog_routes', 'id,folder_id,name,activity,distance_m,ascent_m,stages'),
-    readAll('openworld_catalog_lists', 'id,folder_id,name,point_count,icons'),
+    withAuthor('openworld_catalog_routes', 'id,folder_id,name,activity,distance_m,ascent_m,stages'),
+    withAuthor('openworld_catalog_lists', 'id,folder_id,name,point_count,icons'),
   ]);
   return {
     folders: folders.map(f => ({ id: f.id, parentId: f.parent_id, name: f.name })),
-    routes: routes.map(r => ({ id: r.id, folderId: r.folder_id, name: r.name, activity: r.activity, distance: r.distance_m, ascent: r.ascent_m, stages: r.stages })),
-    lists: lists.map(l => ({ id: l.id, folderId: l.folder_id, name: l.name, count: l.point_count, icons: l.icons })),
+    routes: routes.map(r => ({ id: r.id, folderId: r.folder_id, name: r.name, activity: r.activity, distance: r.distance_m, ascent: r.ascent_m, stages: r.stages, createdBy: r.created_by ?? null })),
+    lists: lists.map(l => ({ id: l.id, folderId: l.folder_id, name: l.name, count: l.point_count, icons: l.icons, createdBy: l.created_by ?? null })),
   };
 }
 

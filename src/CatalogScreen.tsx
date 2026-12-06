@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ChevronRight, Folder, FolderInput, FolderPlus, Library, LoaderCircle, MapPin, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
-import { MAX_NAME, catalogEntry, childFolders, destinations, entriesFromFile, folderItems, folderPath, isEmptyFolder, itemCount, listEntry, type CatalogFolder, type CatalogList, type CatalogRoute } from './catalog';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, ChevronRight, Folder, FolderInput, FolderPlus, Library, LoaderCircle, MapPin, Pencil, Plus, Trash2, Upload, Users, X } from 'lucide-react';
+import { MAX_NAME, addableFolders, catalogEntry, childFolders, destinations, entriesFromFile, folderItems, folderPath, isEmptyFolder, itemCount, listEntry, type CatalogFolder, type CatalogList, type CatalogRoute } from './catalog';
 import * as backend from './catalogBackend';
 import CatalogListView from './CatalogListView';
 import CatalogRouteView, { activityLabel, kilometres } from './CatalogRouteView';
@@ -13,7 +13,7 @@ import type { SavedRoute, Snapshot } from './storage';
 type Data = { folders: CatalogFolder[]; routes: CatalogRoute[]; lists: CatalogList[] };
 type Kind = 'folder' | 'route' | 'list';
 type Target = { kind: Kind; id: string; name: string; parentId: string | null };
-type Dialog = { type: 'new' } | { type: 'rename' | 'move' | 'delete'; target: Target } | { type: 'import'; files: File[] } | { type: 'mine' } | { type: 'my-lists' };
+type Dialog = { type: 'new' } | { type: 'rename' | 'move' | 'delete'; target: Target } | { type: 'import'; files: File[] } | { type: 'mine' } | { type: 'my-lists' } | { type: 'access' };
 type Imported = { routes: number; lists: number; failures: string[] };
 
 const MAX_FILES = 100;
@@ -77,6 +77,53 @@ function ImportForm({ files, folderName, onDone }: { files: File[]; folderName: 
     <button type="button" className="catalog-primary" disabled={running} onClick={() => void start()}>{running ? <><LoaderCircle className="spin" size={16}/> Import {Math.min(done! + 1, files.length)}/{files.length}…</> : 'Importer'}</button></>;
 }
 
+/** Qui peut ajouter dans ce dossier : les personnes autorisées ici et, en lecture seule, celles qui le sont par un dossier parent. */
+function AccessForm({ path }: { path: CatalogFolder[] }) {
+  const folder = path[path.length - 1];
+  const [people, setPeople] = useState<Record<string, backend.Contributor[]> | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [address, setAddress] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const load = async () => {
+    try { const lists = await Promise.all(path.map(item => backend.listContributors(item.id))); setPeople(Object.fromEntries(path.map((item, i) => [item.id, lists[i]]))); setFailed(false); }
+    catch { setFailed(true); }
+  };
+  useEffect(() => { void load(); }, [folder.id]);
+  const run = async (action: () => Promise<string>) => {
+    setBusy(true); setMessage(''); setError('');
+    try { setMessage(await action()); await load(); }
+    catch { setError('Action impossible. Vérifiez votre connexion et réessayez.'); }
+    finally { setBusy(false); }
+  };
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    const value = address.trim();
+    if (!value) return;
+    void run(async () => {
+      if (await backend.addContributor(folder.id, value) === 'not_found') { setError('Aucun compte confirmé n’utilise cette adresse. La personne doit d’abord créer son compte HorizonsGPX avec cette adresse.'); return ''; }
+      setAddress('');
+      return `${value} peut maintenant ajouter dans ce dossier.`;
+    });
+  };
+  const own = people?.[folder.id] ?? [];
+  const inherited = path.slice(0, -1).filter(item => people?.[item.id]?.length);
+  return <>
+    <p>Ces personnes peuvent ajouter des parcours et des listes de points dans ce dossier et ses sous-dossiers, et retirer ce qu’elles ont ajouté. Elles ne peuvent ni créer de dossier ni modifier le reste.</p>
+    {failed ? <p className="catalog-error" role="alert">Impossible de lire la liste. Le script des contributeurs a-t-il été exécuté dans Supabase ? <button type="button" className="catalog-button" onClick={() => void load()}>Réessayer</button></p>
+      : !people ? <p role="status"><LoaderCircle className="spin" size={16}/> Chargement…</p>
+      : <>
+        {own.length ? <ul className="catalog-people" aria-label="Personnes autorisées dans ce dossier">{own.map(person => <li key={person.userId}><span>{person.email}</span><button type="button" className="catalog-button" disabled={busy} aria-label={`Retirer ${person.email}`} onClick={() => void run(async () => { await backend.removeContributor(folder.id, person.userId); return `${person.email} ne peut plus ajouter ici.`; })}>Retirer</button></li>)}</ul>
+          : <p className="catalog-hint">Personne n’est autorisé dans ce dossier pour le moment.</p>}
+        {inherited.map(item => <p key={item.id} className="catalog-hint">Aussi autorisés par « {item.name} » : {people[item.id].map(person => person.email).join(', ')}. Pour les retirer, ouvrez ce dossier.</p>)}
+      </>}
+    <form onSubmit={add}><label className="catalog-label" htmlFor="catalog-contributor">Adresse e-mail de la personne</label><input id="catalog-contributor" type="email" autoComplete="off" value={address} onChange={e => setAddress(e.target.value)}/><button type="submit" className="catalog-primary" disabled={busy || failed || !address.trim()}>Autoriser à ajouter</button></form>
+    {message && <p className="catalog-notice" role="status">{message}</p>}
+    {error && <p className="catalog-error" role="alert">{error}</p>}
+  </>;
+}
+
 function MineForm({ choices, empty, intro, unit, busy, onSubmit }: { choices: { id: string; name: string }[]; empty: string; intro: string; unit: (count: number) => string; busy: boolean; onSubmit: (ids: string[]) => void }) {
   const [chosen, setChosen] = useState<string[]>([]);
   if (!choices.length) return <p>{empty}</p>;
@@ -88,6 +135,7 @@ function MineForm({ choices, empty, intro, unit, busy, onSubmit }: { choices: { 
 export default function CatalogScreen({ userId, saved, library, onHome, onEditRoute, onEditList }: { userId: string; saved: SavedRoute[]; library: Collection[]; onHome: () => void; onEditRoute: (snapshot: Snapshot) => void; onEditList: (name: string, points: LibraryPoint[]) => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [admin, setAdmin] = useState(false);
+  const [granted, setGranted] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const [folderId, setFolderId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -101,12 +149,14 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
     try { setData(await backend.listCatalog()); setFailed(false); }
     catch { setFailed(true); }
   };
-  useEffect(() => { void load(); void backend.isCatalogAdmin(userId).then(setAdmin).catch(() => undefined); }, [userId]);
+  useEffect(() => { void load(); void backend.isCatalogAdmin(userId).then(setAdmin).catch(() => undefined); void backend.contributorFolders(userId).then(setGranted).catch(() => undefined); }, [userId]);
 
   const folders = data?.folders ?? [], routes = data?.routes ?? [], lists = data?.lists ?? [];
+  const addable = useMemo(() => addableFolders(folders, granted), [folders, granted]);
   const path = folderPath(folders, folderId);
   const current = path[path.length - 1] ?? null;
   const here = current?.id ?? null;
+  const canAdd = admin || (here !== null && addable.has(here));
   const subfolders = childFolders(folders, here), items = folderItems(routes, here), listItems = folderItems(lists, here);
   const opened = routes.find(r => r.id === openId) ?? null, openedList = lists.find(l => l.id === openId) ?? null;
 
@@ -157,9 +207,11 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
   }, `${listCount(ids.length)} publiée${ids.length > 1 ? 's' : ''}.`);
   const open = (id: string) => { setOpenId(id); setNotice(''); setError(''); window.scrollTo(0, 0); };
 
-  const tools = (target: Target) => admin && <span className="catalog-tools">
+  /** Les administrateurs gèrent tout ; une personne autorisée renomme ou retire ce qu’elle a elle-même ajouté, là où elle y est autorisée. */
+  const editable = (target: Target, author: string | null | undefined) => admin || (target.kind !== 'folder' && author === userId && target.parentId !== null && addable.has(target.parentId));
+  const tools = (target: Target, author?: string | null) => editable(target, author) && <span className="catalog-tools">
     <button type="button" className="icon-button" title="Renommer" aria-label={`Renommer ${target.name}`} onClick={() => show({ type: 'rename', target })}><Pencil size={15}/></button>
-    <button type="button" className="icon-button" title="Déplacer" aria-label={`Déplacer ${target.name}`} onClick={() => show({ type: 'move', target })}><FolderInput size={16}/></button>
+    {admin && <button type="button" className="icon-button" title="Déplacer" aria-label={`Déplacer ${target.name}`} onClick={() => show({ type: 'move', target })}><FolderInput size={16}/></button>}
     <button type="button" className="icon-button catalog-trash" title="Supprimer" aria-label={`Supprimer ${target.name}`} onClick={() => askDelete(target)}><Trash2 size={15}/></button>
   </span>;
 
@@ -173,8 +225,10 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
       <nav className="catalog-path" aria-label="Chemin du dossier"><button type="button" onClick={() => enter(null)}><Library size={14}/> Bibliothèque publique</button>{path.map(folder => <span key={folder.id}><ChevronRight size={13}/><button type="button" onClick={() => enter(folder.id)}>{folder.name}</button></span>)}</nav>
       <h1 className="catalog-title">{current ? current.name : 'Bibliothèque publique'}</h1>
       {!current && <p className="catalog-intro">Des parcours et des lieux classés par dossiers. Téléchargez-les, ou modifiez-en une copie : l’original reste intact.</p>}
-      {admin && data && <div className="catalog-admin" role="group" aria-label="Gérer la bibliothèque">
-        <button type="button" className="catalog-button" onClick={() => show({ type: 'new' })}><FolderPlus size={16}/> Nouveau dossier</button>
+      {canAdd && data && <div className="catalog-admin" role="group" aria-label={admin ? 'Gérer la bibliothèque' : 'Ajouter dans ce dossier'}>
+        {!admin && <p className="catalog-hint">Vous pouvez ajouter ici des parcours et des listes de points, et retirer ce que vous avez ajouté.</p>}
+        {admin && <button type="button" className="catalog-button" onClick={() => show({ type: 'new' })}><FolderPlus size={16}/> Nouveau dossier</button>}
+        {admin && current && <button type="button" className="catalog-button" onClick={() => show({ type: 'access' })}><Users size={16}/> Qui peut ajouter</button>}
         <button type="button" className="catalog-button" onClick={() => fileInput.current?.click()}><Upload size={16}/> Importer GPX ou KMZ</button>
         <button type="button" className="catalog-button" onClick={() => show({ type: 'mine' })}><Plus size={16}/> Ajouter un de mes parcours</button>
         <button type="button" className="catalog-button" onClick={() => show({ type: 'my-lists' })}><MapPin size={16}/> Ajouter une de mes listes KMZ</button>
@@ -190,13 +244,13 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
             <button type="button" className="home-card catalog-folder" onClick={() => enter(folder.id)}><span className="home-card-top"><span className="catalog-folder-icon"><Folder size={20}/></span><ArrowRight size={16}/></span><strong>{folder.name}</strong><span className="home-card-meta">{inside > 0 && <span>{inside} dossier{inside > 1 ? 's' : ''}</span>}{(count > 0 || !listed) && <span>{count} parcours</span>}{listed > 0 && <span>{listCount(listed)}</span>}</span></button>
             {tools({ kind: 'folder', id: folder.id, name: folder.name, parentId: folder.parentId })}
           </li>; })}</ul>}
-          {items.length > 0 && <ul className="home-grid catalog-grid" aria-label="Parcours">{items.map(item => <li key={item.id} className={admin ? 'with-tools' : ''}>
+          {items.length > 0 && <ul className="home-grid catalog-grid" aria-label="Parcours">{items.map(item => <li key={item.id} className={editable({ kind: 'route', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy) ? 'with-tools' : ''}>
             <button type="button" className="home-card" onClick={() => open(item.id)}><span className="home-card-top"><span className="home-activity"><ActivityIcon activity={item.activity} size={15}/> {activityLabel(item.activity)}</span></span><strong>{item.name}</strong><span className="home-card-meta"><b>{kilometres(item.distance)} km</b>{item.ascent !== null && <span>▲ {item.ascent.toLocaleString('fr-FR')} m</span>}<span>{item.stages} étape{item.stages > 1 ? 's' : ''}</span></span></button>
-            {tools({ kind: 'route', id: item.id, name: item.name, parentId: item.folderId })}
+            {tools({ kind: 'route', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy)}
           </li>)}</ul>}
-          {listItems.length > 0 && <ul className="home-grid catalog-grid" aria-label="Listes de points">{listItems.map(item => <li key={item.id} className={admin ? 'with-tools' : ''}>
+          {listItems.length > 0 && <ul className="home-grid catalog-grid" aria-label="Listes de points">{listItems.map(item => <li key={item.id} className={editable({ kind: 'list', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy) ? 'with-tools' : ''}>
             <button type="button" className="home-card catalog-folder" onClick={() => open(item.id)}><span className="home-card-top"><span className="home-activity"><MapPin size={15}/> Liste de points (KMZ)</span></span><strong>{item.name}</strong><span className="home-card-meta"><span className="home-emojis">{item.icons}</span><span>{item.count} point{item.count > 1 ? 's' : ''}</span></span></button>
-            {tools({ kind: 'list', id: item.id, name: item.name, parentId: item.folderId })}
+            {tools({ kind: 'list', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy)}
           </li>)}</ul>}
         </>}
     </div>
@@ -205,6 +259,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
     {dialog?.type === 'move' && <Modal title={`Déplacer « ${dialog.target.name} »`} onClose={() => show(null)}><MoveForm folders={folders} target={dialog.target} busy={busy} onSubmit={destination => void apply(() => MOVE[dialog.target.kind](dialog.target.id, destination), 'Déplacement effectué.')}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'delete' && <ConfirmDialog title={`Supprimer « ${dialog.target.name} » ?`} message={DELETE_TEXT[dialog.target.kind]} onCancel={() => show(null)} onConfirm={() => { const { target } = dialog; setDialog(null); void apply(() => DELETE[target.kind](target.id), 'Suppression effectuée.'); }}/>}
     {dialog?.type === 'import' && <Modal title="Importer GPX ou KMZ" onClose={() => { if (!busy) show(null); }}><ImportForm files={dialog.files} folderName={current?.name ?? 'Bibliothèque publique'} onDone={(activity, report) => importFiles(dialog.files, activity, report)}/></Modal>}
+    {dialog?.type === 'access' && current && <Modal title={`Qui peut ajouter dans « ${current.name} »`} onClose={() => show(null)}><AccessForm path={path}/></Modal>}
     {dialog?.type === 'mine' && <Modal title="Ajouter un de mes parcours" onClose={() => show(null)}><MineForm choices={myRoutes.map(e => ({ id: e.id, name: e.snapshot.name }))} empty="Aucun de vos parcours enregistrés n’a de tracé calculé à publier." intro="Une copie du tracé est publiée. Vos listes de points ne sont pas partagées." unit={count => `${count} parcours`} busy={busy} onSubmit={publishRoutes}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'my-lists' && <Modal title="Ajouter une de mes listes KMZ" onClose={() => show(null)}><MineForm choices={myLists} empty="Vous n’avez aucune liste contenant des points dans « Mes KMZ »." intro="Une copie de la liste, avec les noms et les notes de ses points, devient visible par tous les comptes." unit={listCount} busy={busy} onSubmit={publishLists}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
   </main>;

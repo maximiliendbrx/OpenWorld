@@ -5,11 +5,11 @@ import { MAX_COLLECTION_POINTS, isLibraryPoint, pointsFromImport, type Collectio
 import { routeKey, type Activity, type Route } from './routing';
 import { isSnapshot, normalizeSnapshot, type SavedRoute, type Snapshot } from './storage';
 
-/** Bibliothèque : des dossiers imbriqués contenant des parcours et des listes de points que seuls les administrateurs publient. */
+/** Bibliothèque : des dossiers imbriqués contenant des parcours et des listes de points, publiés par les administrateurs et par les personnes qu’ils autorisent dossier par dossier. */
 export type CatalogFolder = { id: string; parentId: string | null; name: string };
-export type CatalogRoute = { id: string; folderId: string | null; name: string; activity: Activity; distance: number; ascent: number | null; stages: number };
+export type CatalogRoute = { id: string; folderId: string | null; name: string; activity: Activity; distance: number; ascent: number | null; stages: number; createdBy?: string | null };
 export type CatalogEntry = { name: string; activity: Activity; distance: number; ascent: number | null; stages: number; snapshot: Snapshot };
-export type CatalogList = { id: string; folderId: string | null; name: string; count: number; icons: string };
+export type CatalogList = { id: string; folderId: string | null; name: string; count: number; icons: string; createdBy?: string | null };
 export type CatalogListEntry = { name: string; count: number; icons: string; points: LibraryPoint[] };
 type Filed = { folderId: string | null };
 
@@ -39,6 +39,13 @@ export function folderPath(folders: CatalogFolder[], id: string | null): Catalog
 export function subtree(folders: CatalogFolder[], id: string): Set<string> {
   const ids = new Set([id]);
   for (const current of ids) for (const folder of folders) if (folder.parentId === current) ids.add(folder.id);
+  return ids;
+}
+
+/** Dossiers où l’on peut ajouter : ceux qu’un administrateur a accordés, et tous leurs sous-dossiers. */
+export function addableFolders(folders: CatalogFolder[], granted: string[]): Set<string> {
+  const ids = new Set<string>();
+  for (const id of granted) if (folders.some(f => f.id === id)) for (const inside of subtree(folders, id)) ids.add(inside);
   return ids;
 }
 

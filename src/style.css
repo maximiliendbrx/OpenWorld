@@ -187,6 +187,7 @@ nav .nav-link{white-space:nowrap}
 .catalog-grid .home-card strong{padding-right:0}
 .catalog-grid .with-tools .home-card{padding-bottom:52px}
 .catalog-folder{min-height:128px}
+.catalog-hint{flex:1 1 100%;margin:0;font-size:13px;color:#5d7168}.catalog-people{list-style:none;margin:8px 0 12px;padding:0;display:grid;gap:6px}.catalog-people li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #dfe8db;border-radius:8px;font-size:14px;overflow-wrap:anywhere}.catalog-people .catalog-button{min-height:32px;padding:0 10px;font-size:12px;flex:none}
 .catalog-tools{position:absolute;right:8px;bottom:8px;display:flex;gap:2px;color:#7b8a7d}
 .catalog-tools .catalog-trash{color:#9a8a7a}
 .catalog-tools .catalog-trash:hover{background:#f8ece6;color:#a23d2e}
