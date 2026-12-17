@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useBrowserState } from './browserHistory';
 import type { Session } from '@supabase/supabase-js';
 import App from './App';
 import { CloudStorage, type SyncStatus } from './cloudStorage';
@@ -24,7 +25,7 @@ export default function AuthGate() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [refresh, setRefresh] = useState(0);
   const [merges, setMerges] = useState(0);
-  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin');
+  const [mode, setMode] = useBrowserState<'signin' | 'signup' | 'reset'>('auth.mode', window.location.hash === '#inscription' ? 'signup' : 'signin');
   const [notice, setNotice] = useState('');
   const [plan, setPlan] = useState<Plan>('free');
   const [accepted, setAccepted] = useState(false);
@@ -33,7 +34,7 @@ export default function AuthGate() {
   const [confirm, setConfirm] = useState('');
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [pendingEmail, setPendingEmail] = useState('');
-  const [landing, setLanding] = useState(() => !/#(connexion|inscription)/.test(window.location.hash));
+  const [landing, setLanding] = useBrowserState('auth.landing', !/#(connexion|inscription)/.test(window.location.hash));
   const [recovery, setRecovery] = useState(startedInRecovery);
   const [newPassword, setNewPassword] = useState('');
   const [newConfirm, setNewConfirm] = useState('');

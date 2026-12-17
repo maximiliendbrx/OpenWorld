@@ -1,3 +1,4 @@
+import { useBrowserState } from './browserHistory';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, ChevronRight, Folder, FolderInput, FolderPlus, Library, LoaderCircle, MapPin, Pencil, Plus, Trash2, Upload, Users, X } from 'lucide-react';
 import { MAX_NAME, addableFolders, catalogEntry, childFolders, destinations, entriesFromFile, folderItems, folderPath, isEmptyFolder, itemCount, listEntry, type CatalogFolder, type CatalogList, type CatalogRoute } from './catalog';
@@ -137,9 +138,17 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
   const [admin, setAdmin] = useState(false);
   const [granted, setGranted] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
-  const [folderId, setFolderId] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [catalogLocation, setCatalogLocation] = useBrowserState<{ folderId: string | null; openId: string | null }>('catalog.location', { folderId: null, openId: null });
+  const { folderId, openId } = catalogLocation;
+  const setOpenId = (id: string | null) => setCatalogLocation(previous => ({ ...previous, openId: id }));
+  type HistoryDialog = Exclude<Dialog, { type: 'import' }> | { type: 'import' } | null;
+  const filesInMemory = useRef<File[]>([]);
+  const [dialogState, setDialogState] = useBrowserState<HistoryDialog>('catalog.dialog', null);
+  const dialog: Dialog | null = dialogState?.type === 'import' ? (filesInMemory.current.length ? { type: 'import', files: filesInMemory.current } : null) : dialogState;
+  const setDialog = (next: Dialog | null) => {
+    if (next?.type === 'import') filesInMemory.current = next.files;
+    setDialogState(next?.type === 'import' ? { type: 'import' } : next);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -161,7 +170,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
   const opened = routes.find(r => r.id === openId) ?? null, openedList = lists.find(l => l.id === openId) ?? null;
 
   const show = (next: Dialog | null) => { setDialog(next); setError(''); setNotice(''); };
-  const enter = (id: string | null) => { setFolderId(id); setOpenId(null); setNotice(''); setError(''); };
+  const enter = (id: string | null) => { setCatalogLocation({ folderId: id, openId: null }); setNotice(''); setError(''); };
   /** Applique une modification, relit la bibliothèque et ferme la fenêtre ; en cas d’échec, la fenêtre reste ouverte. */
   const apply = async (action: () => Promise<void>, success: string) => {
     setBusy(true); setError('');

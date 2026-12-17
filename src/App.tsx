@@ -21,6 +21,7 @@ import { poiIcon } from './poiIcon';
 import { DEFAULT_ICON, readLibrary, writeLibrary, MAX_COLLECTIONS, MAX_LIBRARY_POINTS, MAX_COLLECTION_POINTS, type Collection, type LibraryPoint, LIBRARY_KEY } from './library';
 import NewRouteModal, { ActivityIcon } from './NewRouteModal';
 import HomeScreen from './HomeScreen';
+import { clearBrowserStatePrefix, useBrowserState } from './browserHistory';
 import { FOLDERS_KEY, readFolders, writeFolders, putItem, type FolderArea, type FolderRecord } from './folders';
 import CatalogScreen from './CatalogScreen';
 import { personalCopy, personalList } from './catalog';
@@ -138,8 +139,10 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const [focusTarget, setFocusTarget] = useState<{ bounds: [number, number][]; n: number } | null>(null);
   const [library, setLibrary] = useState<Collection[]>(() => readLibrary(storage));
   const [folders, setFolders] = useState<FolderRecord[]>(() => readFolders(storage));
-  const [libraryOpen, setLibraryOpen] = useState(false);
-  const [libraryTarget, setLibraryTarget] = useState<string | null>(null);
+  const [libraryLocation, setLibraryLocation, replaceLibraryLocation] = useBrowserState<{ open: boolean; target: string | null }>('modal.library', { open: false, target: null });
+  const { open: libraryOpen, target: libraryTarget } = libraryLocation;
+  const setLibraryOpen = (open: boolean) => { if (open && !libraryOpen) clearBrowserStatePrefix('points.'); setLibraryLocation(previous => ({ ...previous, open })); };
+  const setLibraryTarget = (target: string | null) => replaceLibraryLocation(previous => ({ ...previous, target }));
   const [activeIds, setActiveIds] = useState<string[]>(initialDraft?.collections ?? []);
   const [placing, setPlacing] = useState<string | null>(null);
   const [editPoint, setEditPoint] = useState<{ collectionId: string; pointId: string } | null>(null);
@@ -149,8 +152,10 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const [name, setName] = useState(initialDraft?.name ?? 'Mon prochain grand air');
   const [savedId, setSavedId] = useState<string | null>(initialDraft?.savedId ?? null);
   const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>(() => { try { return readSaved(storage); } catch { return []; } });
-  const [view, setView] = useState<'home' | 'catalog' | 'sheet' | 'editor'>('home');
-  const [sheetId, setSheetId] = useState<string | null>(null);
+  type View = 'home' | 'catalog' | 'sheet' | 'editor';
+  const [navigation, setScreen, replaceScreen] = useBrowserState<{ view: View; sheetId: string | null; editorId: string | null }>(`screen.${userId}`, { view: 'home', sheetId: null, editorId: null });
+  const { view, sheetId } = navigation;
+  const setView = (next: View) => setScreen(previous => ({ ...previous, view: next, editorId: next === 'editor' ? savedId : previous.editorId }));
   /** Vrai hors de l’éditeur (accueil, fiche d’un parcours ou bibliothèque). */
   const home = view !== 'editor';
   const setHome = (value: boolean) => setView(value ? 'home' : 'editor');
@@ -158,11 +163,13 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const [welcomeDue, setWelcomeDue] = useState(() => shouldWelcome({ createdAt: user.createdAt, savedCount: savedRoutes.length, seen: betaNoticeSeen(storage), now: Date.now() }));
   const [settled, setSettled] = useState(false);
   useEffect(() => { const timer = window.setTimeout(() => setSettled(true), BETA_NOTICE_DELAY_MS); return () => window.clearTimeout(timer); }, []);
-  const [messageKind, setMessageKind] = useState<MessageKind | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<SavedRoute | null>(null);
+  const [messageKind, setMessageKind] = useBrowserState<MessageKind | null>('modal.message', null);
+  const [confirmDeleteId, setConfirmDeleteId] = useBrowserState<string | null>('modal.deleteRoute', null);
+  const confirmDelete = savedRoutes.find(route => route.id === confirmDeleteId) ?? null;
+  const setConfirmDelete = (route: SavedRoute | null) => setConfirmDeleteId(route?.id ?? null);
   const [autoState, setAutoState] = useState<'idle' | 'saved' | 'limit' | 'error'>('idle');
-  const [savedOpen, setSavedOpen] = useState(false);
-  const [newRouteOpen, setNewRouteOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useBrowserState('modal.saved', false);
+  const [newRouteOpen, setNewRouteOpen] = useBrowserState('modal.newRoute', false);
   const [storageMessage, setStorageMessage] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
   const [result, setResult] = useState<{ key: string; route: Route } | null>(null);
@@ -176,7 +183,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const [insertAfter, setInsertAfter] = useState<string | null>(null);
   // Mode retour : un clic sur le retour (orange) y insère un point ; ailleurs, même sur l'aller, il prolonge le parcours.
   const [returnMode, setReturnMode] = useState(false);
-  const [help, setHelp] = useState(false);
+  const [help, setHelp] = useBrowserState('modal.help', false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pointsOpen, setPointsOpen] = useState(false);
   const [zoom, setZoom] = useState(13);
@@ -189,7 +196,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const [mapFull, setMapFull] = useState(false);
   const phone = useIsPhone();
   const openMapFull = () => {
-    window.history.pushState({ owMap: true }, '');
+    window.history.pushState({ ...window.history.state, owMap: true }, '');
     setMapFull(true);
     // Doit partir du clic : plein écran puis verrouillage en paysage (Android/Chrome ; non pris en charge sur iPhone).
     const orientation = screen.orientation as (ScreenOrientation & { lock?: (mode: string) => Promise<void> }) | undefined;
@@ -198,7 +205,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   };
   const closeMapFull = () => { if ((window.history.state as { owMap?: boolean } | null)?.owMap) window.history.back(); else setMapFull(false); };
   useEffect(() => {
-    const onPop = () => setMapFull(false);
+    const onPop = () => setMapFull(Boolean((window.history.state as { owMap?: boolean } | null)?.owMap));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -209,7 +216,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     if (!mapFull) { try { (screen.orientation as ScreenOrientation | undefined)?.unlock?.(); if (document.fullscreenElement) void document.exitFullscreen(); } catch { /* ignoré */ } }
     return () => { clearTimeout(timer); document.body.classList.remove('map-fullscreen-open'); };
   }, [mapFull]);
-  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useBrowserState('modal.account', false);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menuOpen) return;
@@ -267,7 +274,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const goHome = () => { saveCurrent(); setHome(true); };
   const openCatalog = () => { saveCurrent(); setView('catalog'); window.scrollTo(0, 0); };
   /** Un parcours enregistré s’ouvre d’abord sur sa fiche (tracé, étapes, dénivelé) ; l’éditeur vient avec « Modifier ». */
-  const openSheet = (entry: SavedRoute) => { saveCurrent(); setSheetId(entry.id); setSavedOpen(false); setSavedMessage(''); setView('sheet'); window.scrollTo(0, 0); };
+  const openSheet = (entry: SavedRoute) => { saveCurrent(); setSavedOpen(false); setSavedMessage(''); setScreen(previous => ({ ...previous, view: 'sheet', sheetId: entry.id })); window.scrollTo(0, 0); };
   /** Ajoute à « Mes parcours » une copie modifiable d’un parcours de la bibliothèque. */
   const copyFromCatalog = (source: Snapshot): SavedRoute => {
     const list = savedRoutesRef.current;
@@ -328,7 +335,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     setPoints([point]); setBoundaries([]); setMandatory([]); setActiveIds([]); setSelectedStage(null); setInsertAfter(null); setReturnMode(false); setSavedId(null); forgetMapRequests();
     setName(newName); setActivity(newActivity); setAvoidFastRoads(false); setInitialPosition([place.lat, place.lng]);
     setResult(null); setElevation(null); setBusy(false); setError(''); setExported(false); setStreetView(false);
-    setSavedMessage(''); setStorageMessage(''); setNewRouteOpen(false); setHome(false); setAutoState('idle');
+    setSavedMessage(''); setStorageMessage(''); setNewRouteOpen(false); setScreen(previous => ({ ...previous, view: 'editor', editorId: null })); setAutoState('idle');
   };
   const updateFolders = (next: FolderRecord[]) => {
     try { writeFolders(storage, next); setFolders(next); return true; }
@@ -365,8 +372,24 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     const s = entry.snapshot;
     baselineSignature.current = routeSignature(s);
     cachedRoute.current = s.cached; history.current = []; redoHistory.current = []; userStarted.current = true;
-    setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null); setInsertAfter(null); setSavedOpen(false); setError(''); forgetMapRequests(); setFit(x => x + 1); setSavedMessage(''); setHome(false); setAutoState('idle');
+    setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null); setInsertAfter(null); setSavedOpen(false); setError(''); forgetMapRequests(); setFit(x => x + 1); setSavedMessage(''); setScreen(previous => ({ ...previous, view: 'editor', editorId: entry.id })); setAutoState('idle');
   };
+  const lastSavedId = useRef(savedId);
+  useEffect(() => {
+    if (view === 'editor' && savedId && !lastSavedId.current && !navigation.editorId) replaceScreen(previous => ({ ...previous, editorId: savedId }));
+    lastSavedId.current = savedId;
+  }, [savedId, view, navigation.editorId, replaceScreen]);
+  const lastView = useRef(view);
+  useEffect(() => {
+    if (lastView.current === 'editor' && view !== 'editor') saveRef.current();
+    lastView.current = view;
+    if (view !== 'editor' || !navigation.editorId || navigation.editorId === savedId) return;
+    const entry = savedRoutesRef.current.find(route => route.id === navigation.editorId);
+    if (!entry) { setScreen(previous => ({ ...previous, view: 'home' })); return; }
+    const s = entry.snapshot; baselineSignature.current = routeSignature(s);
+    cachedRoute.current = s.cached; history.current = []; redoHistory.current = []; userStarted.current = true;
+    setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null); setInsertAfter(null); setError(''); forgetMapRequests(); setFit(x => x + 1);
+  }, [navigation]);
   const switchFavorite = (entry: SavedRoute) => {
     const next = toggleFavorite(savedRoutes, entry.id);
     try { writeSaved(storage, next); savedRoutesRef.current = next; setSavedRoutes(next); setSavedMessage(''); }

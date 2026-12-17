@@ -1,3 +1,4 @@
+import { useBrowserState } from './browserHistory';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download, Eye, EyeOff, FolderPlus, MapPin, Pencil, Trash2, Upload, X, Crosshair } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
@@ -14,8 +15,8 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (icon
 const safeFile = (name: string) => name.replace(/[^a-zA-Z0-9à-ÿ_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'points';
 
 export default function PointLibrary({ library, onChange, activeIds, onToggle, onClose, onPlace, onFocus, initialEdit, initialCollection = null, showToggle = true }: { library: Collection[]; onChange: (next: Collection[]) => void; activeIds: string[]; onToggle: (id: string) => void; onClose: () => void; onPlace: (collectionId: string) => void; onFocus: (points: LibraryPoint[]) => void; initialEdit?: { collectionId: string; pointId: string } | null; initialCollection?: string | null; showToggle?: boolean }) {
-  const [openId, setOpenId] = useState<string | null>(initialEdit?.collectionId ?? initialCollection);
-  const [editId, setEditId] = useState<string | null>(initialEdit?.pointId ?? null);
+  const [openId, setOpenId] = useBrowserState<string | null>(`points.collection.${initialEdit?.collectionId ?? initialCollection ?? 'all'}`, initialEdit?.collectionId ?? initialCollection);
+  const [editId, setEditId] = useBrowserState<string | null>(`points.edit.${initialEdit?.collectionId ?? initialCollection ?? 'all'}`, initialEdit?.pointId ?? null);
   const [newName, setNewName] = useState('');
   const [message, setMessage] = useState('');
   const [renaming, setRenaming] = useState(false);
