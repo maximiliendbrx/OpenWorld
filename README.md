@@ -37,7 +37,7 @@ Le bouton **Importer un GPX** charge une trace (`trkpt`) ou un itinéraire (`rte
 
 ## Dossiers personnels
 
-Sur l’accueil, « Mes parcours » et « Mes KMZ » possèdent chacun leurs dossiers et sous-dossiers privés. Créez un dossier, ouvrez-le pour créer un sous-dossier, puis faites glisser la poignée d’une carte sur un dossier ou sur un élément du chemin. La poignée propose aussi un choix de destination au clic et au clavier. Un dossier doit être vide pour être supprimé. Les favoris restent accessibles dans leur dossier et dans la section Favoris. Les dossiers sont synchronisés avec le compte et inclus dans le fichier de sauvegarde JSON.
+Sur l’accueil, « Mes parcours » et « Mes KMZ » possèdent chacun leurs dossiers et sous-dossiers privés. Créez un dossier, ouvrez-le pour créer un sous-dossier, puis faites glisser une carte sur un dossier ou sur un élément du chemin. Au clavier, le bouton « Déplacer » apparaît au focus et permet de choisir une destination. Un dossier doit être vide pour être supprimé. Les favoris restent accessibles dans leur dossier et dans la section Favoris. Les dossiers sont synchronisés avec le compte et inclus dans le fichier de sauvegarde JSON.
 
 Avant la mise en production, exécuter une fois `supabase/personal-folders.sql` dans le SQL Editor du projet Supabase. Le script ajoute la clé `folders` aux documents autorisés sans supprimer les documents existants. Un ancien onglet ouvert avant la mise à jour doit être actualisé après création des premiers dossiers.
 

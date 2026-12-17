@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Folder, FolderInput, FolderOpen, FolderPlus, Grip, MapPin, Plus, Trash2, ArrowRight, Pencil, Star, ChevronRight, X } from 'lucide-react';
+import { Folder, FolderInput, FolderOpen, FolderPlus, MapPin, Plus, Trash2, ArrowRight, Pencil, Star, ChevronRight, X } from 'lucide-react';
 import type { Collection } from './library';
 import { ActivityIcon } from './NewRouteModal';
 import type { SavedRoute } from './storage';
@@ -17,7 +17,7 @@ function stats(entry: SavedRoute) {
   const up = ascents && ascents.length && ascents.every(value => value !== null) ? Math.round((ascents as number[]).reduce((sum, value) => sum + value, 0)) : null;
   return { km, up };
 }
-type Drag = { area: FolderArea; id: string; name: string; x: number; y: number; active: boolean; startX: number; startY: number; offsetX: number; offsetY: number; width: number; height: number; handle: boolean };
+type Drag = { area: FolderArea; id: string; name: string; x: number; y: number; active: boolean; startX: number; startY: number; offsetX: number; offsetY: number; width: number; height: number };
 type Props = { firstName: string; routes: SavedRoute[]; draft: DraftInfo | null; plan: Plan; onNew: () => void; onOpen: (entry: SavedRoute) => void; onResume: () => void; onDelete: (entry: SavedRoute) => void; onFavorite: (entry: SavedRoute) => void; library: Collection[]; onOpenList: (id: string | null) => void; folders: FolderRecord[]; onCreateFolder: (area: FolderArea, parentId: string | null, name: string) => void; onDeleteFolder: (id: string) => void; onMove: (area: FolderArea, id: string, parentId: string | null) => boolean };
 export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOpen, onResume, onDelete, onFavorite, library, onOpenList, folders, onCreateFolder, onDeleteFolder, onMove }: Props) {
   const [routeFolder, setRouteFolder] = useState<string | null>(null), [kmzFolder, setKmzFolder] = useState<string | null>(null);
@@ -32,14 +32,12 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
   const enter = (area: FolderArea, id: string | null) => area === 'routes' ? setRouteFolder(id) : setKmzFolder(id);
   const keyFor = (area: FolderArea, id: string | null) => `${area}:${id ?? 'root'}`;
   const finishMove = (area: FolderArea, id: string, name: string, parentId: string | null) => { if (!onMove(area, id, parentId)) return; setMoving(null); setAnnouncement(`« ${name} » a été déplacé.`); };
-  const start = (event: PointerEvent<HTMLButtonElement>, area: FolderArea, id: string, name: string, handle = false) => {
+  const start = (event: PointerEvent<HTMLButtonElement>, area: FolderArea, id: string, name: string) => {
     if (event.button !== 0) return;
-    const card = handle ? event.currentTarget.parentElement?.querySelector<HTMLElement>('.home-card') : event.currentTarget;
-    if (!card) return;
-    const rect = card.getBoundingClientRect();
+    const rect = event.currentTarget.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
     suppressClick.current = false;
-    dragging.current = { area, id, name, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top, width: rect.width, height: rect.height, handle, active: false };
+    dragging.current = { area, id, name, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top, width: rect.width, height: rect.height, active: false };
   };
   const move = (event: PointerEvent<HTMLButtonElement>) => {
     const d = dragging.current; if (!d) return;
@@ -49,21 +47,21 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
   };
   const end = (event: PointerEvent<HTMLButtonElement>, cancelled = false) => {
     const d = dragging.current; dragging.current = null; setDrag(null); setTarget(null); if (!d || cancelled) return;
-    if (!d.active) { if (d.handle) setMoving({ area: d.area, id: d.id, name: d.name }); return; }
+    if (!d.active) return;
     suppressClick.current = true;
     const el = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-drop-folder]');
     if (el?.dataset.dropArea === d.area && el.dataset.dropFolder !== undefined) finishMove(d.area, d.id, d.name, el.dataset.dropFolder === 'root' ? null : el.dataset.dropFolder);
     else setAnnouncement('Déposez la carte sur un dossier pour la déplacer.');
   };
-  const dragHandle = (area: FolderArea, id: string, name: string) => <button type="button" className="personal-drag icon-button" aria-label={`Déplacer ${name}`} title="Glisser vers un dossier ou choisir une destination" onClick={e => { if (e.detail === 0) setMoving({ area, id, name }); }} onPointerDown={e => start(e, area, id, name, true)} onPointerMove={move} onPointerUp={e => end(e)} onPointerCancel={e => end(e, true)}><Grip size={18}/></button>;
+  const moveButton = (area: FolderArea, id: string, name: string) => <button type="button" className="personal-keyboard-move" onClick={() => setMoving({ area, id, name })}>Déplacer {name}</button>;
   const routeCard = (entry: SavedRoute) => { const { km, up } = stats(entry); const name = entry.snapshot.name || 'Sans nom'; return <li key={entry.id} className={drag?.id === entry.id && drag.area === 'routes' ? 'personal-source-dragging' : ''}>
     <button className="home-card personal-draggable-card" onPointerDown={e => start(e, 'routes', entry.id, name)} onPointerMove={move} onPointerUp={e => end(e)} onPointerCancel={e => end(e, true)} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onOpen(entry); }}><span className="home-card-top"><span className="home-activity"><ActivityIcon activity={entry.snapshot.activity} size={15}/> {label(entry.snapshot.activity)}</span></span><strong>{name}</strong><span className="home-card-meta">{km && <b>{km} km</b>}{up !== null && <span>▲ {up.toLocaleString('fr-FR')} m</span>}<span>{entry.snapshot.boundaries.length + 1} étape{entry.snapshot.boundaries.length ? 's' : ''}</span></span><small>Modifié le {new Date(entry.updatedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small></button>
-    <button className="home-delete icon-button" aria-label={`Supprimer ${name}`} onClick={() => onDelete(entry)}><Trash2 size={16}/></button><button className="home-star icon-button" aria-pressed={!!entry.favorite} aria-label={entry.favorite ? `Retirer ${name} des favoris` : `Ajouter ${name} aux favoris`} onClick={() => onFavorite(entry)}><Star size={18} fill={entry.favorite ? 'currentColor' : 'none'}/></button>{dragHandle('routes', entry.id, name)}
+    <button className="home-delete icon-button" aria-label={`Supprimer ${name}`} onClick={() => onDelete(entry)}><Trash2 size={16}/></button><button className="home-star icon-button" aria-pressed={!!entry.favorite} aria-label={entry.favorite ? `Retirer ${name} des favoris` : `Ajouter ${name} aux favoris`} onClick={() => onFavorite(entry)}><Star size={18} fill={entry.favorite ? 'currentColor' : 'none'}/></button>{moveButton('routes', entry.id, name)}
   </li>; };
   const dropProps = (area: FolderArea, id: string | null) => ({ 'data-drop-folder': id ?? 'root', 'data-drop-area': area, className: target === keyFor(area, id) || (target === (id ?? 'root') && drag?.area === area) ? 'personal-drop-target' : '' });
   const section = (area: FolderArea) => {
     const id = current(area), path = folderPath(folders, area, id), children = folders.filter(f => f.area === area && f.type === 'folder' && f.parentId === id);
-    const items = area === 'routes' ? routes.filter(r => itemFolder(folders, area, r.id) === id).map(routeCard) : library.filter(c => itemFolder(folders, area, c.id) === id).map(c => <li key={c.id} className={drag?.id === c.id && drag.area === area ? 'personal-source-dragging' : ''}><button className="home-card personal-draggable-card" onPointerDown={e => start(e, area, c.id, c.name || 'Sans nom')} onPointerMove={move} onPointerUp={e => end(e)} onPointerCancel={e => end(e, true)} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onOpenList(c.id); }}><span className="home-card-top"><span className="home-emojis">{[...new Set(c.points.map(p => p.icon))].slice(0, 5).join(' ') || '📂'}</span><ArrowRight size={16}/></span><strong>{c.name || 'Sans nom'}</strong><span className="home-card-meta"><span>{c.points.length} point{c.points.length > 1 ? 's' : ''}</span></span></button>{dragHandle(area, c.id, c.name || 'Sans nom')}</li>);
+    const items = area === 'routes' ? routes.filter(r => itemFolder(folders, area, r.id) === id).map(routeCard) : library.filter(c => itemFolder(folders, area, c.id) === id).map(c => <li key={c.id} className={drag?.id === c.id && drag.area === area ? 'personal-source-dragging' : ''}><button className="home-card personal-draggable-card" onPointerDown={e => start(e, area, c.id, c.name || 'Sans nom')} onPointerMove={move} onPointerUp={e => end(e)} onPointerCancel={e => end(e, true)} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onOpenList(c.id); }}><span className="home-card-top"><span className="home-emojis">{[...new Set(c.points.map(p => p.icon))].slice(0, 5).join(' ') || '📂'}</span><ArrowRight size={16}/></span><strong>{c.name || 'Sans nom'}</strong><span className="home-card-meta"><span>{c.points.length} point{c.points.length > 1 ? 's' : ''}</span></span></button>{moveButton(area, c.id, c.name || 'Sans nom')}</li>);
     return <section className={area === 'routes' ? 'home-routes' : 'home-kmz'} aria-label={area === 'routes' ? 'Mes parcours' : 'Mes KMZ'}>
       <div className="home-routes-head"><h2>{area === 'routes' ? <FolderOpen size={18}/> : <MapPin size={18}/>} {area === 'routes' ? 'Mes parcours' : 'Mes KMZ'}</h2><span>{area === 'routes' ? (!SUBSCRIPTIONS_ENABLED || plan === 'pro' ? `${routes.length} enregistré${routes.length > 1 ? 's' : ''}` : `${routes.length}/${FREE_SAVED_LIMIT} enregistrés`) : `${library.length} liste${library.length > 1 ? 's' : ''}`}</span></div>
       <div className="personal-toolbar"><nav className="personal-breadcrumb" aria-label={`Dossiers ${area === 'routes' ? 'parcours' : 'KMZ'}`}><button {...dropProps(area, null)} onClick={() => enter(area, null)}>Accueil</button>{path.map(f => <span key={f.id}><ChevronRight size={14}/><button {...dropProps(area, f.id)} onClick={() => enter(area, f.id)}>{f.name}</button></span>)}</nav><button className="personal-new-folder" onClick={() => { setFolderName(''); setFolderDialog(area); }}><FolderPlus size={16}/> Nouveau dossier</button></div>
