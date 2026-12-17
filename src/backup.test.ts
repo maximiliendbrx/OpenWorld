@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { createBackup, parseBackup, restoreBackup } from './backup';
+import { readFolders, type FolderRecord } from './folders';
 import { readDraft, readSaved, writeDraft, writeSaved, type Snapshot } from './storage';
 
 function memoryStorage(): Storage {
@@ -25,4 +26,11 @@ it('refuse les fichiers invalides et rétablit le stockage si la restauration é
   expect(() => restoreBackup(storage, parseBackup(createBackup({ ...draft, name: 'Modifié' }, [])))).toThrow('stockage');
   expect(readDraft(storage)).toEqual(draft);
   expect(readSaved(storage)).toEqual([]);
+});
+
+it('inclut et restaure les dossiers et le rangement des parcours', () => {
+  const folders: FolderRecord[] = [{ id: 'folder', type: 'folder', area: 'routes', name: 'Alpes', parentId: null, updatedAt: '2026-01-01' }, { id: 'item:routes:r', type: 'item', area: 'routes', itemId: 'r', parentId: 'folder', updatedAt: '2026-01-01' }];
+  const storage = memoryStorage();
+  restoreBackup(storage, parseBackup(createBackup(null, [], [], folders)));
+  expect(readFolders(storage)).toEqual(folders);
 });

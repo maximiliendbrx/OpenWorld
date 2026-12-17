@@ -35,6 +35,12 @@ Le résultat de production est dans `dist/`.
 
 Le bouton **Importer un GPX** charge une trace (`trkpt`) ou un itinéraire (`rtept`), jusqu’à 10 Mo, 100 000 points et 25 segments ou étapes. Plusieurs segments sont importés en étapes indépendantes. La géométrie complète et les altitudes présentes sont conservées à l’ouverture et à l’export. Des points de contrôle sont choisis automatiquement pour rendre la trace modifiable. Lorsqu’un point est modifié, seules les portions concernées sont recalculées selon le profil vélo ; elles peuvent donc différer du GPX initial. Le nom est modifiable avant l’export. Les données autres que la géométrie et l’altitude (horodatages, fréquence cardiaque et autres extensions) ne sont pas conservées.
 
+## Dossiers personnels
+
+Sur l’accueil, « Mes parcours » et « Mes KMZ » possèdent chacun leurs dossiers et sous-dossiers privés. Créez un dossier, ouvrez-le pour créer un sous-dossier, puis faites glisser la poignée d’une carte sur un dossier ou sur un élément du chemin. La poignée propose aussi un choix de destination au clic et au clavier. Un dossier doit être vide pour être supprimé. Les favoris restent accessibles dans leur dossier et dans la section Favoris. Les dossiers sont synchronisés avec le compte et inclus dans le fichier de sauvegarde JSON.
+
+Avant la mise en production, exécuter une fois `supabase/personal-folders.sql` dans le SQL Editor du projet Supabase. Le script ajoute la clé `folders` aux documents autorisés sans supprimer les documents existants. Un ancien onglet ouvert avant la mise à jour doit être actualisé après création des premiers dossiers.
+
 ## Sauvegardes et brouillon
 
 Le parcours en cours est enregistré automatiquement dans un **unique brouillon** et restauré au prochain chargement. Chaque modification remplace ce brouillon. Effacer le parcours efface le brouillon ; ouvrir ou importer un autre parcours le remplace après confirmation. Le bouton **Enregistrer** crée une sauvegarde nommée, puis met à jour cette même sauvegarde lors des enregistrements suivants. **Mes parcours** permet de les rouvrir, de les supprimer ou d’enregistrer une copie séparée.

@@ -21,6 +21,7 @@ import { poiIcon } from './poiIcon';
 import { DEFAULT_ICON, readLibrary, writeLibrary, MAX_COLLECTIONS, MAX_LIBRARY_POINTS, MAX_COLLECTION_POINTS, type Collection, type LibraryPoint, LIBRARY_KEY } from './library';
 import NewRouteModal, { ActivityIcon } from './NewRouteModal';
 import HomeScreen from './HomeScreen';
+import { FOLDERS_KEY, readFolders, writeFolders, putItem, type FolderArea, type FolderRecord } from './folders';
 import CatalogScreen from './CatalogScreen';
 import { personalCopy, personalList } from './catalog';
 import RouteLines from './RouteLines';
@@ -136,6 +137,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const [mandatoryOpen, setMandatoryOpen] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ bounds: [number, number][]; n: number } | null>(null);
   const [library, setLibrary] = useState<Collection[]>(() => readLibrary(storage));
+  const [folders, setFolders] = useState<FolderRecord[]>(() => readFolders(storage));
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryTarget, setLibraryTarget] = useState<string | null>(null);
   const [activeIds, setActiveIds] = useState<string[]>(initialDraft?.collections ?? []);
@@ -287,11 +289,11 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     setLibrary(next); setView('home'); window.scrollTo(0, 0);
     setEditPoint(null); setLibraryTarget(copy.id); setLibraryOpen(true);
   };
-  const refreshLists = () => { const saved = readSaved(storage); savedRoutesRef.current = saved; setSavedRoutes(saved); setLibrary(readLibrary(storage)); };
+  const refreshLists = () => { const saved = readSaved(storage); savedRoutesRef.current = saved; setSavedRoutes(saved); setLibrary(readLibrary(storage)); setFolders(readFolders(storage)); };
   useEffect(() => { if (externalChange) refreshLists(); }, [externalChange]);
   useEffect(() => {
     // Un autre onglet du site a modifié les listes : on les relit pour ne pas les écraser.
-    const other = (event: StorageEvent) => { if (event.key?.endsWith(SAVED_KEY) || event.key?.endsWith(LIBRARY_KEY)) refreshLists(); };
+    const other = (event: StorageEvent) => { if (event.key?.endsWith(SAVED_KEY) || event.key?.endsWith(LIBRARY_KEY) || event.key?.endsWith(FOLDERS_KEY)) refreshLists(); };
     window.addEventListener('storage', other);
     return () => window.removeEventListener('storage', other);
   }, [storage]);
@@ -327,6 +329,25 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     setName(newName); setActivity(newActivity); setAvoidFastRoads(false); setInitialPosition([place.lat, place.lng]);
     setResult(null); setElevation(null); setBusy(false); setError(''); setExported(false); setStreetView(false);
     setSavedMessage(''); setStorageMessage(''); setNewRouteOpen(false); setHome(false); setAutoState('idle');
+  };
+  const updateFolders = (next: FolderRecord[]) => {
+    try { writeFolders(storage, next); setFolders(next); return true; }
+    catch { window.alert('Impossible d’enregistrer le rangement. Vérifiez le stockage du navigateur.'); return false; }
+  };
+  const createFolder = (area: FolderArea, parentId: string | null, folderName: string) => {
+    updateFolders([...readFolders(storage), { id: crypto.randomUUID(), type: 'folder', area, parentId, name: folderName, updatedAt: new Date().toISOString() }]);
+  };
+  const deleteFolder = (id: string) => {
+    const records = readFolders(storage), folder = records.find(r => r.id === id && r.type === 'folder');
+    if (!folder) return;
+    const nonempty = records.some(r => r.parentId === id && (r.type === 'folder' || (r.area === 'routes' ? savedRoutesRef.current.some(e => e.id === r.itemId) : readLibrary(storage).some(e => e.id === r.itemId))));
+    if (nonempty) { window.alert('Ce dossier contient des éléments. Déplacez-les avant de le supprimer.'); return; }
+    if (window.confirm(`Supprimer le dossier vide « ${folder.name} » ?`)) updateFolders(records.filter(r => r.id !== id && r.parentId !== id));
+  };
+  const movePersonalItem = (area: FolderArea, id: string, parentId: string | null) => {
+    const records = readFolders(storage);
+    if (parentId && !records.some(r => r.id === parentId && r.area === area && r.type === 'folder')) { window.alert('Ce dossier n’existe plus.'); return false; }
+    return updateFolders(putItem(records, area, id, parentId, new Date().toISOString()));
   };
   const saveRoute = (copy = false) => {
     if (!allPoints.length) return;
@@ -367,7 +388,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     catch { setSavedMessage('Suppression impossible : stockage du navigateur indisponible.'); }
   };
   const downloadBackup = () => {
-    const blob = new Blob([createBackup(allPoints.length ? snapshot : null, savedRoutes, library)], { type: 'application/json' });
+    const blob = new Blob([createBackup(allPoints.length ? snapshot : null, savedRoutes, library, folders)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url; link.download = 'horizonsgpx-sauvegarde.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -378,6 +399,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
       if (!window.confirm(`Importer ${backup.savedRoutes.length} parcours enregistrés${backup.draft ? ' et remplacer le brouillon actuel' : ''} ? Les sauvegardes du même parcours seront remplacées.`)) return;
       saveCurrent();
       const restored = restoreBackup(storage, backup);
+      setFolders(readFolders(storage));
       if (backup.library?.length) { const merged = [...backup.library, ...library.filter(c => !backup.library!.some(item => item.id === c.id))]; try { writeLibrary(storage, merged); setLibrary(merged); } catch { /* la bibliothèque reste inchangée */ } }
       setSavedRoutes(restored);
       if (backup.draft) {
@@ -604,7 +626,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const sheetEntry = view === 'sheet' ? savedRoutes.find(entry => entry.id === sheetId) ?? null : null;
   return <div className="app">
     <header><a className="brand" href="./" onClick={e => { e.preventDefault(); goHome(); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={view === 'home' || view === 'sheet' ? 'nav-link nav-current' : 'nav-link'} onClick={() => goHome()}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button className={view === 'catalog' ? 'nav-link nav-current' : 'nav-link'} onClick={openCatalog}>Bibliothèque publique</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" className="menu-phone" onClick={() => { setMenuOpen(false); openCatalog(); }}>Bibliothèque publique</button><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); saveCurrent(); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
-    {view === 'catalog' ? <CatalogScreen userId={userId} saved={savedRoutes} library={library} onHome={goHome} onEditRoute={source => openSaved(copyFromCatalog(source))} onEditList={copyListFromCatalog}/> : sheetEntry ? <RouteSheet key={sheetEntry.id} entry={sheetEntry} onBack={goHome} onEdit={() => openSaved(sheetEntry)}/> : home ? <HomeScreen firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSheet} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
+    {view === 'catalog' ? <CatalogScreen userId={userId} saved={savedRoutes} library={library} onHome={goHome} onEditRoute={source => openSaved(copyFromCatalog(source))} onEditList={copyListFromCatalog}/> : sheetEntry ? <RouteSheet key={sheetEntry.id} entry={sheetEntry} onBack={goHome} onEdit={() => openSaved(sheetEntry)}/> : home ? <HomeScreen folders={folders} onCreateFolder={createFolder} onDeleteFolder={deleteFolder} onMove={movePersonalItem} firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSheet} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
       <aside className="sidebar">
         <div className="intro"><label className="name-label" htmlFor="route-name">Nom du parcours</label><input id="route-name" className="route-name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
           <div className="route-stats" aria-live="polite"><div className="stat-card"><span>{selectedStage === null ? 'Distance totale' : `Distance étape ${selectedStage + 1}`}</span><strong>{route ? (route.distance / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'} <small>km</small></strong></div><div className="stat-card"><span>Dénivelé positif</span><strong>{route && elevation?.route === route && elevation.ascent !== null ? `+${elevation.ascent.toLocaleString('fr-FR')}` : '—'} <small>m</small></strong><small>{route && elevation?.route === route && elevation.failed ? 'Altitude indisponible' : route && (elevation?.route !== route || elevation.ascent === null) ? 'Calcul…' : route ? 'Estimation' : 'En attente'}</small></div></div>

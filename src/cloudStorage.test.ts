@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudStorage, type CloudBackend, type SyncStatus } from './cloudStorage';
 import { DRAFT_KEY, SAVED_KEY, readDraft, readSaved, type Snapshot } from './storage';
 import { routeKey } from './routing';
+import { FOLDERS_KEY, readFolders, type FolderRecord } from './folders';
 import { LIBRARY_KEY, readLibrary, type Collection } from './library';
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
   return { get length() { return data.size; }, key: index => [...data.keys()][index] ?? null, getItem: key => data.get(key) ?? null, setItem: (key, value) => { data.set(key, value); }, removeItem: key => { data.delete(key); }, clear: () => data.clear() };
 }
-type Key = 'draft' | 'saved' | 'library';
+type Key = 'draft' | 'saved' | 'library' | 'folders';
 class MemoryBackend implements CloudBackend {
   rows = new Map<Key, { payload: unknown; revision: number }>();
   offline = false;
@@ -240,4 +241,17 @@ describe('synchronisation privée', () => {
     expect(() => store.setItem(LIBRARY_KEY, JSON.stringify([{ ...collection, points: [{ ...collection.points[0], icon: '' }] }]))).toThrow();
     store.dispose(); other.dispose();
   });
+});
+
+it('synchronise les dossiers et réunit les ajouts faits sur deux appareils', async () => {
+  const backend = new MemoryBackend(), localA = memoryStorage(), localB = memoryStorage();
+  const a = new CloudStorage(localA, backend, 'user-1', () => {}), b = new CloudStorage(localB, backend, 'user-1', () => {});
+  await a.initialize(); await b.initialize();
+  const first: FolderRecord = { id: 'f1', type: 'folder', area: 'routes', parentId: null, name: 'Alpes', updatedAt: '2026-01-01T10:00:00Z' };
+  const second: FolderRecord = { id: 'f2', type: 'folder', area: 'kmz', parentId: null, name: 'Cols', updatedAt: '2026-01-01T10:01:00Z' };
+  a.setItem(FOLDERS_KEY, JSON.stringify([first])); b.setItem(FOLDERS_KEY, JSON.stringify([second]));
+  expect(await a.flush()).toBe(true); expect(await b.flush()).toBe(true);
+  const third = new CloudStorage(memoryStorage(), backend, 'user-1', () => {}); await third.initialize();
+  expect(readFolders(third).map(f => f.name).sort()).toEqual(['Alpes', 'Cols']);
+  a.dispose(); b.dispose(); third.dispose();
 });

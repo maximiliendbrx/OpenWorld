@@ -1,8 +1,9 @@
 import { DRAFT_KEY, SAVED_KEY, isSnapshot, type SavedRoute, type Snapshot } from './storage';
 import { LIBRARY_KEY, isLibrary, type Collection } from './library';
+import { FOLDERS_KEY, isFolderRecords, mergeFolderRecords, type FolderRecord } from './folders';
 import { draftToKeep, fingerprint, mergeLibrary, mergeSaved, stamps, type Stamps } from './merge';
 
-type DocumentKey = 'draft' | 'saved' | 'library';
+type DocumentKey = 'draft' | 'saved' | 'library' | 'folders';
 type RemoteRow = { document_key: DocumentKey; payload: unknown; revision: number };
 /** `sent` : empreintes des envois partis depuis la révision connue et restés sans réponse. `base` : état lors de la dernière synchronisation. */
 type SyncMeta = { revision: number | null; dirty: boolean; sent?: string[]; base?: Stamps };
@@ -13,15 +14,16 @@ export interface CloudBackend {
   insert(key: DocumentKey, payload: unknown): Promise<number | null>;
   update(key: DocumentKey, payload: unknown, revision: number): Promise<number | null>;
 }
-const keys: Record<DocumentKey, string> = { draft: DRAFT_KEY, saved: SAVED_KEY, library: LIBRARY_KEY };
-const documents: DocumentKey[] = ['draft', 'saved', 'library'];
+const keys: Record<DocumentKey, string> = { draft: DRAFT_KEY, saved: SAVED_KEY, library: LIBRARY_KEY, folders: FOLDERS_KEY };
+const documents: DocumentKey[] = ['draft', 'saved', 'library', 'folders'];
 /** Les listes d’abord : réunir deux brouillons peut y ajouter un parcours. */
-const loadOrder: DocumentKey[] = ['saved', 'library', 'draft'];
+const loadOrder: DocumentKey[] = ['saved', 'library', 'folders', 'draft'];
 const stampsFor = (key: DocumentKey, payload: unknown): Stamps | undefined => key === 'draft' ? undefined : stamps((payload ?? []) as SavedRoute[]);
 function documentFor(key: string): DocumentKey | undefined { return documents.find(name => keys[name] === key); }
 function validPayload(key: DocumentKey, value: unknown): boolean {
   if (key === 'draft') return value === null || isSnapshot(value);
   if (key === 'library') return isLibrary(value);
+  if (key === 'folders') return isFolderRecords(value);
   return Array.isArray(value) && value.length <= 1000 && value.every((entry: SavedRoute) => entry && typeof entry.id === 'string' && typeof entry.updatedAt === 'string' && isSnapshot(entry.snapshot));
 }
 
@@ -51,7 +53,7 @@ export class CloudStorage implements Storage {
     return meta;
   }
   private writeMeta(key: DocumentKey, meta: SyncMeta) { this.local.setItem(this.metaKey(key), JSON.stringify(meta)); }
-  private payloadFrom(key: DocumentKey, raw: string | null): unknown { return raw === null ? (key === 'saved' || key === 'library' ? [] : null) : JSON.parse(raw); }
+  private payloadFrom(key: DocumentKey, raw: string | null): unknown { return raw === null ? (key === 'saved' || key === 'library' || key === 'folders' ? [] : null) : JSON.parse(raw); }
   /**
    * Une version en ligne plus récente n’est pas un conflit si elle vient de cet appareil (la réponse de l’envoi
    * s’est perdue : page rechargée ou réseau coupé) ou si elle est identique à la copie locale.
@@ -69,6 +71,7 @@ export class CloudStorage implements Storage {
     const mine = this.payloadFrom(key, this.getItem(keys[key]));
     let merged = mine;
     if (key === 'saved') merged = mergeSaved(meta.base, mine as SavedRoute[], (row.payload ?? []) as SavedRoute[]);
+    else if (key === 'folders') merged = mergeFolderRecords(meta.base, mine as FolderRecord[], (row.payload ?? []) as FolderRecord[]);
     else if (key === 'library') merged = mergeLibrary(meta.base, mine as Collection[], (row.payload ?? []) as Collection[]);
     else {
       const saved = this.payloadFrom('saved', this.getItem(SAVED_KEY)) as SavedRoute[];
