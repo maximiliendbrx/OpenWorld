@@ -18,7 +18,8 @@ function stats(entry: SavedRoute) {
   const up = ascents && ascents.length && ascents.every(value => value !== null) ? Math.round((ascents as number[]).reduce((sum, value) => sum + value, 0)) : null;
   return { km, up };
 }
-type Drag = { area: FolderArea; id: string; name: string; x: number; y: number; active: boolean; startX: number; startY: number; offsetX: number; offsetY: number; width: number; height: number; returning?: boolean };
+const TOUCH_HOLD_MS = 350;
+type Drag = { pointerId: number; area: FolderArea; id: string; name: string; x: number; y: number; active: boolean; startX: number; startY: number; offsetX: number; offsetY: number; width: number; height: number; returning?: boolean };
 type Props = { firstName: string; routes: SavedRoute[]; draft: DraftInfo | null; plan: Plan; onNew: () => void; onOpen: (entry: SavedRoute) => void; onResume: () => void; onDelete: (entry: SavedRoute) => void; onFavorite: (entry: SavedRoute) => void; library: Collection[]; onOpenList: (id: string | null) => void; folders: FolderRecord[]; onCreateFolder: (area: FolderArea, parentId: string | null, name: string) => void; onDeleteFolder: (id: string) => void; onMove: (area: FolderArea, id: string, parentId: string | null) => boolean };
 export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOpen, onResume, onDelete, onFavorite, library, onOpenList, folders, onCreateFolder, onDeleteFolder, onMove }: Props) {
   const [routeFolder, setRouteFolder] = useBrowserState<string | null>('home.routeFolder', null), [kmzFolder, setKmzFolder] = useBrowserState<string | null>('home.kmzFolder', null);
@@ -26,7 +27,26 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragging = useRef<Drag | null>(null);
   const returnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (returnTimer.current) clearTimeout(returnTimer.current); }, []);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const home = useRef<HTMLElement>(null);
+  const cancelHold = () => {
+    if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
+  useEffect(() => {
+    const element = home.current;
+    // Le navigateur choisit touch-action dès le premier contact. Ne bloquer
+    // le défilement qu’une fois la fiche soulevée par un appui long.
+    const preventDragScroll = (event: TouchEvent) => {
+      if (dragging.current?.active && event.cancelable) event.preventDefault();
+    };
+    element?.addEventListener('touchmove', preventDragScroll, { passive: false });
+    return () => {
+      element?.removeEventListener('touchmove', preventDragScroll);
+      cancelHold();
+      if (returnTimer.current) clearTimeout(returnTimer.current);
+    };
+  }, []);
   const suppressClick = useRef(false);
   const [target, setTarget] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -36,21 +56,44 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
   const keyFor = (area: FolderArea, id: string | null) => `${area}:${id ?? 'root'}`;
   const finishMove = (area: FolderArea, id: string, name: string, parentId: string | null) => { if (!onMove(area, id, parentId)) return; setMoving(null); setAnnouncement(`« ${name} » a été déplacé.`); };
   const start = (event: PointerEvent<HTMLButtonElement>, area: FolderArea, id: string, name: string) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !event.isPrimary || dragging.current) return;
     if (returnTimer.current) { clearTimeout(returnTimer.current); returnTimer.current = null; setDrag(null); }
     const rect = event.currentTarget.getBoundingClientRect();
     event.currentTarget.setPointerCapture(event.pointerId);
     suppressClick.current = false;
-    dragging.current = { area, id, name, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top, width: rect.width, height: rect.height, active: false };
+    dragging.current = { pointerId: event.pointerId, area, id, name, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top, width: rect.width, height: rect.height, active: false };
+    if (event.pointerType === 'touch') {
+      holdTimer.current = setTimeout(() => {
+        holdTimer.current = null;
+        const d = dragging.current;
+        if (!d) return;
+        dragging.current = { ...d, active: true };
+        setDrag(dragging.current);
+      }, TOUCH_HOLD_MS);
+    }
   };
   const move = (event: PointerEvent<HTMLButtonElement>) => {
-    const d = dragging.current; if (!d) return;
-    const active = d.active || Math.hypot(event.clientX - d.startX, event.clientY - d.startY) > 7;
+    const d = dragging.current;
+    if (!d || d.pointerId !== event.pointerId) return;
+    const distance = Math.hypot(event.clientX - d.startX, event.clientY - d.startY);
+    if (holdTimer.current !== null) {
+      if (distance > 8) {
+        cancelHold();
+        dragging.current = null;
+        suppressClick.current = true;
+      }
+      return;
+    }
+    const active = d.active || distance > 7;
     const next = { ...d, active, x: event.clientX, y: event.clientY }; dragging.current = next;
     if (active) { setDrag(next); const el = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-drop-folder]'); setTarget(el?.dataset.dropArea === d.area ? el.dataset.dropFolder ?? null : null); }
   };
   const end = (event: PointerEvent<HTMLButtonElement>, cancelled = false) => {
-    const d = dragging.current; dragging.current = null; setTarget(null); if (!d) return;
+    const d = dragging.current;
+    if (!d || d.pointerId !== event.pointerId) return;
+    cancelHold();
+    dragging.current = null;
+    setTarget(null);
     if (!d.active) { setDrag(null); return; }
     suppressClick.current = true;
     const el = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-drop-folder]');
@@ -59,13 +102,13 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
   };
   const moveButton = (area: FolderArea, id: string, name: string) => <button type="button" className="personal-keyboard-move" onClick={() => setMoving({ area, id, name })}>Déplacer {name}</button>;
   const routeCard = (entry: SavedRoute) => { const { km, up } = stats(entry); const name = entry.snapshot.name || 'Sans nom'; return <li key={entry.id} className={drag?.id === entry.id && drag.area === 'routes' ? 'personal-source-dragging' : ''}>
-    <button className="home-card personal-draggable-card" onPointerDown={e => start(e, 'routes', entry.id, name)} onPointerMove={move} onPointerUp={e => end(e)} onPointerCancel={e => end(e, true)} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onOpen(entry); }}><span className="home-card-top"><span className="home-activity"><ActivityIcon activity={entry.snapshot.activity} size={15}/> {label(entry.snapshot.activity)}</span></span><strong>{name}</strong><span className="home-card-meta">{km && <b>{km} km</b>}{up !== null && <span>▲ {up.toLocaleString('fr-FR')} m</span>}<span>{entry.snapshot.boundaries.length + 1} étape{entry.snapshot.boundaries.length ? 's' : ''}</span></span><small>Modifié le {new Date(entry.updatedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small></button>
+    <button className="home-card personal-draggable-card" onPointerDown={e => start(e, 'routes', entry.id, name)} onContextMenu={e => { if (dragging.current?.active) e.preventDefault(); }} onPointerMove={move} onPointerUp={e => end(e)} onPointerCancel={e => end(e, true)} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onOpen(entry); }}><span className="home-card-top"><span className="home-activity"><ActivityIcon activity={entry.snapshot.activity} size={15}/> {label(entry.snapshot.activity)}</span></span><strong>{name}</strong><span className="home-card-meta">{km && <b>{km} km</b>}{up !== null && <span>▲ {up.toLocaleString('fr-FR')} m</span>}<span>{entry.snapshot.boundaries.length + 1} étape{entry.snapshot.boundaries.length ? 's' : ''}</span></span><small>Modifié le {new Date(entry.updatedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small></button>
     <button className="home-delete icon-button" aria-label={`Supprimer ${name}`} onClick={() => onDelete(entry)}><Trash2 size={16}/></button><button className="home-star icon-button" aria-pressed={!!entry.favorite} aria-label={entry.favorite ? `Retirer ${name} des favoris` : `Ajouter ${name} aux favoris`} onClick={() => onFavorite(entry)}><Star size={18} fill={entry.favorite ? 'currentColor' : 'none'}/></button>{moveButton('routes', entry.id, name)}
   </li>; };
   const dropProps = (area: FolderArea, id: string | null) => ({ 'data-drop-folder': id ?? 'root', 'data-drop-area': area, className: target === keyFor(area, id) || (target === (id ?? 'root') && drag?.area === area) ? 'personal-drop-target' : '' });
   const section = (area: FolderArea) => {
     const id = current(area), path = folderPath(folders, area, id), children = folders.filter(f => f.area === area && f.type === 'folder' && f.parentId === id);
-    const items = area === 'routes' ? routes.filter(r => itemFolder(folders, area, r.id) === id).map(routeCard) : library.filter(c => itemFolder(folders, area, c.id) === id).map(c => <li key={c.id} className={drag?.id === c.id && drag.area === area ? 'personal-source-dragging' : ''}><button className="home-card personal-draggable-card" onPointerDown={e => start(e, area, c.id, c.name || 'Sans nom')} onPointerMove={move} onPointerUp={e => end(e)} onPointerCancel={e => end(e, true)} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onOpenList(c.id); }}><span className="home-card-top"><span className="home-emojis">{[...new Set(c.points.map(p => p.icon))].slice(0, 5).join(' ') || '📂'}</span><ArrowRight size={16}/></span><strong>{c.name || 'Sans nom'}</strong><span className="home-card-meta"><span>{c.points.length} point{c.points.length > 1 ? 's' : ''}</span></span></button>{moveButton(area, c.id, c.name || 'Sans nom')}</li>);
+    const items = area === 'routes' ? routes.filter(r => itemFolder(folders, area, r.id) === id).map(routeCard) : library.filter(c => itemFolder(folders, area, c.id) === id).map(c => <li key={c.id} className={drag?.id === c.id && drag.area === area ? 'personal-source-dragging' : ''}><button className="home-card personal-draggable-card" onPointerDown={e => start(e, area, c.id, c.name || 'Sans nom')} onContextMenu={e => { if (dragging.current?.active) e.preventDefault(); }} onPointerMove={move} onPointerUp={e => end(e)} onPointerCancel={e => end(e, true)} onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onOpenList(c.id); }}><span className="home-card-top"><span className="home-emojis">{[...new Set(c.points.map(p => p.icon))].slice(0, 5).join(' ') || '📂'}</span><ArrowRight size={16}/></span><strong>{c.name || 'Sans nom'}</strong><span className="home-card-meta"><span>{c.points.length} point{c.points.length > 1 ? 's' : ''}</span></span></button>{moveButton(area, c.id, c.name || 'Sans nom')}</li>);
     return <section className={area === 'routes' ? 'home-routes' : 'home-kmz'} aria-label={area === 'routes' ? 'Mes parcours' : 'Mes KMZ'}>
       <div className="home-routes-head"><h2>{area === 'routes' ? <FolderOpen size={18}/> : <MapPin size={18}/>} {area === 'routes' ? 'Mes parcours' : 'Mes KMZ'}</h2><span>{area === 'routes' ? (!SUBSCRIPTIONS_ENABLED || plan === 'pro' ? `${routes.length} enregistré${routes.length > 1 ? 's' : ''}` : `${routes.length}/${FREE_SAVED_LIMIT} enregistrés`) : `${library.length} liste${library.length > 1 ? 's' : ''}`}</span></div>
       <div className="personal-toolbar"><nav className="personal-breadcrumb" aria-label={`Dossiers ${area === 'routes' ? 'parcours' : 'KMZ'}`}><button {...dropProps(area, null)} onClick={() => enter(area, null)}>Accueil</button>{path.map(f => <span key={f.id}><ChevronRight size={14}/><button {...dropProps(area, f.id)} onClick={() => enter(area, f.id)}>{f.name}</button></span>)}</nav><button className="personal-new-folder" onClick={() => { setFolderName(''); setFolderDialog(area); }}><FolderPlus size={16}/> Nouveau dossier</button></div>
@@ -74,7 +117,7 @@ export default function HomeScreen({ firstName, routes, draft, plan, onNew, onOp
     </section>;
   };
   const favorites = routes.filter(entry => entry.favorite);
-  return <main className="home" aria-label="Accueil"><div className="home-inner"><section className="home-hero"><span className="eyebrow">{routes.length || draft ? 'CONTENT DE VOUS REVOIR' : 'BIENVENUE'}</span><h1>{firstName ? `Bonjour ${firstName}.` : 'Bonjour.'}</h1><p>{routes.length || draft ? 'Reprenez un de vos tracés ou partez sur une nouvelle aventure.' : 'Créez votre premier parcours : choisissez un point de départ, tracez, puis exportez en GPX.'}</p><button className="home-new" onClick={onNew}><Plus size={18}/> {routes.length || draft ? 'Nouveau tracé' : 'Créer mon premier parcours'}</button></section>
+  return <main ref={home} className="home" aria-label="Accueil"><div className="home-inner"><section className="home-hero"><span className="eyebrow">{routes.length || draft ? 'CONTENT DE VOUS REVOIR' : 'BIENVENUE'}</span><h1>{firstName ? `Bonjour ${firstName}.` : 'Bonjour.'}</h1><p>{routes.length || draft ? 'Reprenez un de vos tracés ou partez sur une nouvelle aventure.' : 'Créez votre premier parcours : choisissez un point de départ, tracez, puis exportez en GPX.'}</p><button className="home-new" onClick={onNew}><Plus size={18}/> {routes.length || draft ? 'Nouveau tracé' : 'Créer mon premier parcours'}</button></section>
     {draft && <section className="home-draft"><div><span className="home-chip">Brouillon en cours</span><strong>{draft.name || 'Sans nom'}</strong><small><ActivityIcon activity={draft.activity} size={14}/> {label(draft.activity)} · {draft.points} point{draft.points > 1 ? 's' : ''}</small></div><button className="home-resume" onClick={onResume}><Pencil size={15}/> Reprendre <ArrowRight size={15}/></button></section>}
     {favorites.length > 0 && <section className="home-favorites" aria-label="Favoris"><div className="home-routes-head"><h2><Star size={18}/> Favoris</h2><span>{favorites.length} parcours</span></div><ul className="home-grid">{favorites.map(routeCard)}</ul></section>}
     {section('routes')}{section('kmz')}<span className="personal-sr" role="status" aria-live="polite">{announcement}</span></div>
