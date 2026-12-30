@@ -1,7 +1,7 @@
 import { DOMParser as XmlParser } from '@xmldom/xmldom';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
-import { addableFolders, catalogEntry, childFolders, destinations, entriesFromFile, entryFromGpx, folderPath, isEmptyFolder, itemCount, listEntry, personalCopy, personalList, readCatalogPoints, readCatalogSnapshot, subtree, type CatalogFolder, type CatalogRoute } from './catalog';
+import { catalogBranches, addableFolders, catalogEntry, childFolders, destinations, entriesFromFile, entryFromGpx, folderPath, isEmptyFolder, itemCount, listEntry, personalCopy, personalList, readCatalogPoints, readCatalogSnapshot, subtree, type CatalogFolder, type CatalogRoute } from './catalog';
 import { isCollection } from './library';
 import { createGpx } from './routing';
 import { readSaved, writeSaved } from './storage';
@@ -138,5 +138,26 @@ describe('fichiers KMZ de la bibliothèque', () => {
   });
   it('compte les listes pour décider si un dossier est vide', () => {
     expect(isEmptyFolder(folders, [...routes, { folderId: 'e10' }], 'e10')).toBe(false);
+  });
+});
+
+describe('rubriques de la bibliothèque publique', () => {
+  it('ne publie que le contenu choisi dans un KMZ mixte', () => {
+    const file = kmz(mark + line(45, 30, () => 0));
+    const points = entriesFromFile(file, 'Tour.kmz', 'road', nextId, 'kmz');
+    expect(points.list?.count).toBe(1);
+    expect(points.route).toBeUndefined();
+    const routes = entriesFromFile(file, 'Tour.kmz', 'road', nextId, 'routes');
+    expect(routes.route).toBeDefined();
+    expect(routes.list).toBeUndefined();
+    expect(() => entriesFromFile(kmz(line(45, 30, () => 0)), 'Tour.kmz', 'road', nextId, 'kmz')).toThrow('Aucun repère');
+  });
+
+  it('garde les parents des KMZ et les destinations autorisées', () => {
+    const folders = ['France', 'Alpes', 'Vide', 'Autre'].map(name => ({
+      name, id: name, parentId: name === 'Alpes' ? 'France' : null,
+    }));
+    expect(catalogBranches(folders, [{ folderId: 'Alpes' }], new Set(['Vide'])).map(f => f.id))
+      .toEqual(['France', 'Alpes', 'Vide']);
   });
 });

@@ -11,6 +11,7 @@ export type CatalogRoute = { id: string; folderId: string | null; name: string; 
 export type CatalogEntry = { name: string; activity: Activity; distance: number; ascent: number | null; stages: number; snapshot: Snapshot };
 export type CatalogList = { id: string; folderId: string | null; name: string; count: number; icons: string; createdBy?: string | null };
 export type CatalogListEntry = { name: string; count: number; icons: string; points: LibraryPoint[] };
+export type CatalogSection = 'all' | 'routes' | 'kmz';
 type Filed = { folderId: string | null };
 
 /** Points de tracé conservés par parcours publié (assez pour suivre fidèlement une étape de plus de 200 km). */
@@ -33,6 +34,21 @@ export function folderPath(folders: CatalogFolder[], id: string | null): Catalog
     id = folder.parentId;
   }
   return path;
+}
+
+/** Garder les branches contenant des éléments visibles ou accessibles en écriture. */
+export function catalogBranches(folders: CatalogFolder[], items: Filed[], writable: Set<string>) {
+  const parents = new Map(folders.map(f => [f.id, f.parentId]));
+  const visible = new Set<string>();
+  const include = (id: string | null) => {
+    while (id && !visible.has(id)) {
+      visible.add(id);
+      id = parents.get(id) ?? null;
+    }
+  };
+  items.forEach(item => include(item.folderId));
+  writable.forEach(include);
+  return folders.filter(folder => visible.has(folder.id));
 }
 
 /** Le dossier et tous ses sous-dossiers. */
@@ -109,9 +125,14 @@ const linesToGpx = (lines: LinePoint[][], name: string) => `<gpx xmlns="http://w
  * Ce qu’un fichier ajoute à la bibliothèque : un GPX donne un parcours ; un KMZ ou KML donne un parcours s’il contient
  * un tracé, une liste de points s’il contient des repères, ou les deux.
  */
-export function entriesFromFile(bytes: Uint8Array, fileName: string, activity: Activity, makeId: () => string = () => crypto.randomUUID()): { route?: CatalogEntry; list?: CatalogListEntry } {
+export function entriesFromFile(bytes: Uint8Array, fileName: string, activity: Activity, makeId: () => string = () => crypto.randomUUID(), section: CatalogSection = 'all'): { route?: CatalogEntry; list?: CatalogListEntry } {
+  if (section === 'kmz' && !/\.(kmz|kml)$/i.test(fileName)) throw new Error('Choisissez un fichier KMZ ou KML.');
   if (!/\.(kmz|kml)$/i.test(fileName)) return { route: entryFromGpx(new TextDecoder().decode(bytes), fileName, activity) };
-  const { points, lines } = readKmzContent(bytes, makeId);
+  const content = readKmzContent(bytes, makeId);
+  const points = section === 'routes' ? [] : content.points;
+  const lines = section === 'kmz' ? [] : content.lines;
+  if (section === 'kmz' && !points.length) throw new Error('Aucun repère trouvé. Pour un tracé, choisissez Parcours.');
+  if (section === 'routes' && !lines.length) throw new Error('Aucun tracé trouvé. Pour des repères, choisissez KMZ.');
   const name = fileName.replace(/\.(kmz|kml)$/i, '').replace(/_+/g, ' ').trim().slice(0, MAX_NAME) || 'Sans nom';
   if (!points.length && !lines.length) throw new Error('Ce fichier ne contient ni tracé ni point.');
   if (lines.length > MAX_STAGES) throw new Error(`Ce fichier contient plus de ${MAX_STAGES} tracés séparés.`);
