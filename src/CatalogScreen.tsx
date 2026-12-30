@@ -29,7 +29,7 @@ const DELETE_TEXT: Record<Kind, string> = {
   list: 'Cette liste sera retirée de la bibliothèque pour tout le monde. Les copies déjà faites par les utilisateurs sont conservées.',
 };
 
-const listCount = (count: number) => `${count} liste${count > 1 ? 's' : ''} de points`;
+const listCount = (count: number) => `${count} liste${count > 1 ? 's' : ''} de points clés`;
 /** « 2 parcours et 1 liste de points ajoutés. » */
 function added(routes: number, lists: number): string {
   const parts = [routes ? `${routes} parcours` : '', lists ? listCount(lists) : ''].filter(Boolean);
@@ -72,7 +72,7 @@ function ImportForm({ files, folderName, section, onDone }: { section: CatalogSe
   const running = done !== null && result === null;
   const start = async () => { setDone(0); setResult(await onDone(activity, setDone)); };
   if (result) { const failed = result.failures.length; return <><p>{added(result.routes, result.lists)} {failed} fichier{failed > 1 ? 's' : ''} n’{failed > 1 ? 'ont' : 'a'} pas pu être importé{failed > 1 ? 's' : ''} en entier :</p><ul className="catalog-files">{result.failures.map(f => <li key={f}>{f}</li>)}</ul></>; }
-  return <><p>{files.length} fichier{files.length > 1 ? 's' : ''} à ajouter dans « {folderName} ». {section === 'kmz' ? 'Seuls les repères, leurs noms et leurs notes seront publiés. Les tracés sont ignorés.' : section === 'routes' ? 'Seuls les tracés seront publiés.' : 'Les tracés sont conservés tels quels.'}{section === 'all' && files.some(file => isKmz(file.name)) && ' Dans un KMZ, les repères deviennent une liste de points et les lignes un parcours.'}</p>
+  return <><p>{files.length} fichier{files.length > 1 ? 's' : ''} à ajouter dans « {folderName} ». {section === 'kmz' ? 'Seuls les repères, leurs noms et leurs notes seront publiés. Les tracés sont ignorés.' : section === 'routes' ? 'Seuls les tracés seront publiés.' : 'Les tracés sont conservés tels quels.'}{section === 'all' && files.some(file => isKmz(file.name)) && ' Dans un KMZ, les repères deviennent une liste de points clés et les lignes un parcours.'}</p>
     <ul className="catalog-files">{files.map(file => <li key={`${file.name}-${file.size}`}>{file.name}</li>)}</ul>
     {section !== 'kmz' && <><label className="catalog-label" htmlFor="catalog-activity">Type de vélo (pour les tracés)</label><select id="catalog-activity" value={activity} disabled={running} onChange={e => setActivity(e.target.value as Activity)}><option value="road">Route</option><option value="gravel">Gravel</option><option value="mtb">VTT</option></select></>}
     <button type="button" className="catalog-primary" disabled={running} onClick={() => void start()}>{running ? <><LoaderCircle className="spin" size={16}/> Import {Math.min(done! + 1, files.length)}/{files.length}…</> : 'Importer'}</button></>;
@@ -111,7 +111,7 @@ function AccessForm({ path }: { path: CatalogFolder[] }) {
   const own = people?.[folder.id] ?? [];
   const inherited = path.slice(0, -1).filter(item => people?.[item.id]?.length);
   return <>
-    <p>Ces personnes peuvent ajouter des parcours et des listes de points dans ce dossier et ses sous-dossiers, et retirer ce qu’elles ont ajouté. Elles ne peuvent ni créer de dossier ni modifier le reste.</p>
+    <p>Ces personnes peuvent ajouter des parcours et des listes de points clés dans ce dossier et ses sous-dossiers, et retirer ce qu’elles ont ajouté. Elles ne peuvent ni créer de dossier ni modifier le reste.</p>
     {failed ? <p className="catalog-error" role="alert">Impossible de lire la liste. Le script des contributeurs a-t-il été exécuté dans Supabase ? <button type="button" className="catalog-button" onClick={() => void load()}>Réessayer</button></p>
       : !people ? <p role="status"><LoaderCircle className="spin" size={16}/> Chargement…</p>
       : <>
@@ -139,7 +139,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
   const [granted, setGranted] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const [section, setSection] = useBrowserState<CatalogSection>('catalog.section', 'all');
-  const importTitle = section === 'kmz' ? 'Importer KMZ ou KML' : 'Importer GPX ou KMZ';
+  const importTitle = section === 'kmz' ? 'Importer des points clés (KMZ)' : 'Importer un parcours (GPX) ou des points clés (KMZ)';
   const [catalogLocation, setCatalogLocation] = useBrowserState<{ folderId: string | null; openId: string | null }>('catalog.location', { folderId: null, openId: null });
   const { folderId, openId } = catalogLocation;
   const setOpenId = (id: string | null) => setCatalogLocation(previous => ({ ...previous, openId: id }));
@@ -242,9 +242,9 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
         : <button type="button" className="catalog-back" onClick={onHome}><ArrowLeft size={15}/> Mes parcours</button>}
       <nav className="catalog-path" aria-label="Chemin du dossier"><button type="button" onClick={() => enter(null)}><Library size={14}/> Bibliothèque publique</button>{path.map(folder => <span key={folder.id}><ChevronRight size={13}/><button type="button" onClick={() => enter(folder.id)}>{folder.name}</button></span>)}</nav>
       <h1 className="catalog-title">{current ? current.name : 'Bibliothèque publique'}</h1>
-      {!current && <p className="catalog-intro">Des parcours et des lieux classés par dossiers. Téléchargez-les, ou modifiez-en une copie : l’original reste intact.</p>}
+      {!current && <p className="catalog-intro">Des parcours et des points clés classés par dossiers. Téléchargez-les, ou modifiez-en une copie : l’original reste intact.</p>}
       <div className="catalog-sections" role="group" aria-label="Contenu de la bibliothèque">
-        {([['all', 'Tout', Library], ['routes', 'Parcours', Route], ['kmz', 'KMZ', MapPin]] as const).map(([key, title, Icon]) =>
+        {([['all', 'Tout', Library], ['routes', 'Parcours', Route], ['kmz', 'Points clés', MapPin]] as const).map(([key, title, Icon]) =>
           <button type="button" key={key} aria-pressed={section === key} onClick={() => {
             setSection(key);
             setNotice('');
@@ -252,25 +252,25 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
           }}><Icon size={16} aria-hidden="true"/>{title}</button>
         )}
       </div>
-      {section === 'kmz' && <p className="catalog-hint">Explorez les points sur la carte, téléchargez le KMZ ou ajoutez une copie à « Mes KMZ ».</p>}
+      {section === 'kmz' && <p className="catalog-hint">Explorez les points clés sur la carte ou enregistrez une copie dans « Mes points clés ». Pour importer des points clés, utilisez un fichier au format KMZ.</p>}
       {canAdd && data && <div className="catalog-admin" role="group" aria-label={admin ? 'Gérer la bibliothèque' : 'Ajouter dans ce dossier'}>
-        {!admin && <p className="catalog-hint">Vous pouvez ajouter ici des parcours et des listes de points, et retirer ce que vous avez ajouté.</p>}
+        {!admin && <p className="catalog-hint">Vous pouvez ajouter ici des parcours et des listes de points clés, et retirer ce que vous avez ajouté.</p>}
         {admin && <button type="button" className="catalog-button" onClick={() => show({ type: 'new' })}><FolderPlus size={16}/> Nouveau dossier</button>}
         {admin && current && <button type="button" className="catalog-button" onClick={() => show({ type: 'access' })}><Users size={16}/> Qui peut ajouter</button>}
         <button type="button" className="catalog-button" onClick={() => fileInput.current?.click()}><Upload size={16}/> {importTitle}</button>
         {section !== 'kmz' && <button type="button" className="catalog-button" onClick={() => show({ type: 'mine' })}><Plus size={16}/> Ajouter un de mes parcours</button>}
-        {section !== 'routes' && <button type="button" className="catalog-button" onClick={() => show({ type: 'my-lists' })}><MapPin size={16}/> Ajouter depuis Mes KMZ</button>}
+        {section !== 'routes' && <button type="button" className="catalog-button" onClick={() => show({ type: 'my-lists' })}><MapPin size={16}/> Ajouter depuis « Mes points clés »</button>}
         <input ref={fileInput} type="file" multiple accept={section === 'kmz' ? ".kmz,.kml" : ".gpx,.kmz,.kml,application/gpx+xml,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,application/xml,text/xml"} hidden onChange={e => { chooseFiles(e.currentTarget.files); e.currentTarget.value = ''; }}/>
       </div>}
-      {admin && section !== 'all' && <p className="catalog-hint">Les dossiers et leurs autorisations sont communs aux parcours et aux KMZ.</p>}
+      {admin && section !== 'all' && <p className="catalog-hint">Les dossiers et leurs autorisations sont communs aux parcours et aux points clés.</p>}
       {notice && <p className="catalog-notice" role="status">{notice}</p>}
       {error && !dialog && <p className="catalog-error" role="alert">{error}</p>}
       {failed ? <p className="home-empty" role="alert">La bibliothèque est indisponible pour le moment. <button type="button" className="catalog-button" onClick={() => void load()}>Réessayer</button></p>
         : !data ? <p className="home-empty" role="status"><LoaderCircle className="spin" size={17}/> Ouverture de la bibliothèque…</p>
-        : !subfolders.length && !items.length && !listItems.length ? <p className="home-empty">{section === 'kmz' ? 'Aucun KMZ publié ici pour le moment.' : section === 'routes' ? 'Aucun parcours publié ici pour le moment.' : current ? 'Ce dossier est vide pour le moment.' : 'La bibliothèque est vide pour le moment. Les premiers parcours arrivent bientôt.'}</p>
+        : !subfolders.length && !items.length && !listItems.length ? <p className="home-empty">{section === 'kmz' ? 'Aucune liste de points clés publiée ici pour le moment.' : section === 'routes' ? 'Aucun parcours publié ici pour le moment.' : current ? 'Ce dossier est vide pour le moment.' : 'La bibliothèque est vide pour le moment. Les premiers parcours arrivent bientôt.'}</p>
         : <>
           {subfolders.length > 0 && <ul className="home-grid catalog-grid" aria-label="Dossiers">{subfolders.map(folder => { const count = itemCount(branches, visibleRoutes, folder.id), listed = itemCount(branches, visibleLists, folder.id), inside = childFolders(branches, folder.id).length; return <li key={folder.id} className={admin ? 'with-tools' : ''}>
-            <button type="button" className="home-card catalog-folder" onClick={() => enter(folder.id)}><span className="home-card-top"><span className="catalog-folder-icon"><Folder size={20}/></span><ArrowRight size={16}/></span><strong>{folder.name}</strong><span className="home-card-meta">{inside > 0 && <span>{inside} dossier{inside > 1 ? 's' : ''}</span>}{section !== 'kmz' && (count > 0 || !listed) && <span>{count} parcours</span>}{(section === 'kmz' || listed > 0) && <span>{listed} KMZ</span>}</span></button>
+            <button type="button" className="home-card catalog-folder" onClick={() => enter(folder.id)}><span className="home-card-top"><span className="catalog-folder-icon"><Folder size={20}/></span><ArrowRight size={16}/></span><strong>{folder.name}</strong><span className="home-card-meta">{inside > 0 && <span>{inside} dossier{inside > 1 ? 's' : ''}</span>}{section !== 'kmz' && (count > 0 || !listed) && <span>{count} parcours</span>}{(section === 'kmz' || listed > 0) && <span>{listCount(listed)}</span>}</span></button>
             {tools({ kind: 'folder', id: folder.id, name: folder.name, parentId: folder.parentId })}
           </li>; })}</ul>}
           {items.length > 0 && <ul className="home-grid catalog-grid" aria-label="Parcours">{items.map(item => <li key={item.id} className={editable({ kind: 'route', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy) ? 'with-tools' : ''}>
@@ -278,7 +278,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
             {tools({ kind: 'route', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy)}
           </li>)}</ul>}
           {listItems.length > 0 && <ul className="home-grid catalog-grid" aria-label="Listes de points">{listItems.map(item => <li key={item.id} className={editable({ kind: 'list', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy) ? 'with-tools' : ''}>
-            <button type="button" className="home-card catalog-folder" onClick={() => open(item.id)}><span className="home-card-top"><span className="home-activity"><MapPin size={15}/> Collection KMZ</span></span><strong>{item.name}</strong><span className="home-card-meta"><span className="home-emojis">{item.icons}</span><span>{item.count} point{item.count > 1 ? 's' : ''}</span></span></button>
+            <button type="button" className="home-card catalog-folder" onClick={() => open(item.id)}><span className="home-card-top"><span className="home-activity"><MapPin size={15}/> Points clés</span></span><strong>{item.name}</strong><span className="home-card-meta"><span className="home-emojis">{item.icons}</span><span>{item.count} point{item.count > 1 ? 's' : ''}</span></span></button>
             {tools({ kind: 'list', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy)}
           </li>)}</ul>}
         </>}
@@ -289,7 +289,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
     {dialog?.type === 'delete' && <ConfirmDialog title={`Supprimer « ${dialog.target.name} » ?`} message={DELETE_TEXT[dialog.target.kind]} onCancel={() => show(null)} onConfirm={() => { const { target } = dialog; setDialog(null); void apply(() => DELETE[target.kind](target.id), 'Suppression effectuée.'); }}/>}
     {dialog?.type === 'import' && <Modal title={importTitle} onClose={() => { if (!busy) show(null); }}><ImportForm section={section} files={dialog.files} folderName={current?.name ?? 'Bibliothèque publique'} onDone={(activity, report) => importFiles(dialog.files, activity, report)}/></Modal>}
     {dialog?.type === 'access' && current && <Modal title={`Qui peut ajouter dans « ${current.name} »`} onClose={() => show(null)}><AccessForm path={path}/></Modal>}
-    {dialog?.type === 'mine' && <Modal title="Ajouter un de mes parcours" onClose={() => show(null)}><MineForm choices={myRoutes.map(e => ({ id: e.id, name: e.snapshot.name }))} empty="Aucun de vos parcours enregistrés n’a de tracé calculé à publier." intro="Une copie du tracé est publiée. Vos listes de points ne sont pas partagées." unit={count => `${count} parcours`} busy={busy} onSubmit={publishRoutes}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
-    {dialog?.type === 'my-lists' && <Modal title="Ajouter depuis Mes KMZ" onClose={() => show(null)}><MineForm choices={myLists} empty="Vous n’avez aucune liste contenant des points dans « Mes KMZ »." intro="Une copie de la liste, avec les noms et les notes de ses points, devient visible par tous les comptes." unit={listCount} busy={busy} onSubmit={publishLists}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
+    {dialog?.type === 'mine' && <Modal title="Ajouter un de mes parcours" onClose={() => show(null)}><MineForm choices={myRoutes.map(e => ({ id: e.id, name: e.snapshot.name }))} empty="Aucun de vos parcours enregistrés n’a de tracé calculé à publier." intro="Une copie du tracé est publiée. Vos listes de points clés ne sont pas partagées." unit={count => `${count} parcours`} busy={busy} onSubmit={publishRoutes}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
+    {dialog?.type === 'my-lists' && <Modal title="Ajouter depuis « Mes points clés »" onClose={() => show(null)}><MineForm choices={myLists} empty="Vous n’avez aucune liste contenant des points dans « Mes points clés »." intro="Une copie de la liste, avec les noms et les notes de ses points, devient visible par tous les comptes." unit={listCount} busy={busy} onSubmit={publishLists}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
   </main>;
 }

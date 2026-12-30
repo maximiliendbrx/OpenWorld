@@ -129,7 +129,7 @@ describe('fichiers KMZ de la bibliothèque', () => {
     expect(() => readCatalogPoints([{ id: 'x' }])).toThrow('illisible');
     expect(listEntry([], 'vide')).toBeNull();
   });
-  it('produit une copie personnelle valable pour « Mes KMZ », avec ses propres identifiants', () => {
+  it('produit une copie personnelle valable pour « Mes points clés », avec ses propres identifiants', () => {
     const { list } = entriesFromFile(kmz(mark), 'Cols.kmz', 'road', nextId);
     const copy = personalList('Cols', list!.points, '2026-12-03T10:00:00.000Z', nextId);
     expect(isCollection(copy)).toBe(true);

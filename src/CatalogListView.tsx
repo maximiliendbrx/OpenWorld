@@ -44,7 +44,7 @@ export default function CatalogListView({ item, onBack, onEdit }: { item: Catalo
   };
   return <div className="home-inner catalog-view">
     <button type="button" className="catalog-back" onClick={onBack}><ArrowLeft size={15}/> Retour au dossier</button>
-    <div className="catalog-view-head"><span className="home-activity"><MapPin size={15}/> Liste de points (KMZ)</span><h1>{item.name}</h1>
+    <div className="catalog-view-head"><span className="home-activity"><MapPin size={15}/> Points clés</span><h1>{item.name}</h1>
       <p className="catalog-stats"><span><b>{item.count.toLocaleString('fr-FR')}</b> point{item.count > 1 ? 's' : ''}</span></p></div>
     {error ? <p className="home-empty" role="alert">{error} <button type="button" className="catalog-button" onClick={() => setAttempt(n => n + 1)}>Réessayer</button></p>
       : !points || !bounds ? <p className="home-empty" role="status"><LoaderCircle className="spin" size={17}/> Chargement des points…</p>
@@ -57,11 +57,11 @@ export default function CatalogListView({ item, onBack, onEdit }: { item: Catalo
           </MapContainer>
         </div>
         <div className="catalog-actions">
-          <button type="button" className="catalog-primary" onClick={edit}><Pencil size={16}/> Modifier dans mes KMZ</button>
-          <button type="button" className="catalog-button" onClick={download}><Download size={16}/> Télécharger le KMZ</button>
+          <button type="button" className="catalog-primary" onClick={edit}><Pencil size={16}/> Modifier dans mes points clés</button>
+          <button type="button" className="catalog-button" onClick={download}><Download size={16}/> Télécharger en KMZ</button>
         </div>
         {copyError && <p className="catalog-error" role="alert">{copyError}</p>}
-        <p className="catalog-lock"><Lock size={13}/> L’original reste intact : « Modifier » en enregistre une copie dans « Mes KMZ ».</p>
+        <p className="catalog-lock"><Lock size={13}/> L’original reste intact : « Modifier » en enregistre une copie dans « Mes points clés ».</p>
         <ul className="catalog-points" aria-label="Points de la liste">{points.map(p => <li key={p.id}><button type="button" onClick={() => { setFocus({ ...p }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><span className="catalog-emoji">{p.icon}</span><span><strong>{p.name || 'Sans nom'}</strong>{p.description && <small>{p.description}</small>}</span></button></li>)}</ul>
       </>}
   </div>;

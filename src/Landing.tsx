@@ -7,7 +7,7 @@ const features = [
   { Icon: Gauge, title: 'Même les très longs parcours', text: 'Un 2 points Paris–Rome ou une course de plus de 1 000 km avec des centaines de checkpoints : le calcul est conçu pour tenir, sans erreur.' },
   { Icon: TrendingUp, title: 'Profil de dénivelé', text: 'Une courbe sous la carte, un point qui suit votre souris sur le tracé, et la possibilité de sélectionner une portion pour connaître ses kilomètres et son dénivelé positif.' },
   { Icon: Layers, title: 'Étapes et multi-jours', text: 'Découpez votre aventure en étapes, visualisez chacune d’elles et exportez-les séparément ou d’un seul bloc.' },
-  { Icon: Flag, title: 'Points obligatoires (KMZ)', text: 'Pour les courses ultra-distance : importez les checkpoints imposés, voyez-les sur la carte et vérifiez que votre tracé passe bien par chacun.' },
+  { Icon: Flag, title: 'Points clés', text: 'Importez vos points clés au format KMZ et vérifiez sur la carte que votre tracé passe par chaque point obligatoire.' },
   { Icon: Download, title: 'Export GPX', text: 'Emportez votre trace sur votre compteur GPS ou votre application sportive. Vous pouvez aussi importer un GPX existant pour le retravailler.' },
   { Icon: Globe, title: 'Cartes lisibles partout', text: 'Les noms de lieux s’affichent en caractères latins, même au bout du monde. Vous pouvez aussi basculer sur les noms locaux.' },
   { Icon: Cloud, title: 'Vos parcours vous suivent', text: 'Votre compte conserve vos tracés : retrouvez-les sur votre ordinateur, votre tablette ou votre téléphone, avec une sauvegarde téléchargeable.' },

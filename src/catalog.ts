@@ -5,7 +5,7 @@ import { MAX_COLLECTION_POINTS, isLibraryPoint, pointsFromImport, type Collectio
 import { routeKey, type Activity, type Route } from './routing';
 import { isSnapshot, normalizeSnapshot, type SavedRoute, type Snapshot } from './storage';
 
-/** Bibliothèque : des dossiers imbriqués contenant des parcours et des listes de points, publiés par les administrateurs et par les personnes qu’ils autorisent dossier par dossier. */
+/** Bibliothèque : des dossiers imbriqués contenant des parcours et des listes de points clés, publiés par les administrateurs et par les personnes qu’ils autorisent dossier par dossier. */
 export type CatalogFolder = { id: string; parentId: string | null; name: string };
 export type CatalogRoute = { id: string; folderId: string | null; name: string; activity: Activity; distance: number; ascent: number | null; stages: number; createdBy?: string | null };
 export type CatalogEntry = { name: string; activity: Activity; distance: number; ascent: number | null; stages: number; snapshot: Snapshot };
@@ -93,7 +93,7 @@ const totalAscent = (route: Route) => route.legAscents && route.legAscents.lengt
 
 /**
  * Prépare un parcours pour la publication : tracé conservé tel quel (allégé au-delà du budget), et rien de personnel
- * (listes de points, points obligatoires, identifiant dans « Mes parcours »). `null` si le tracé n’est pas calculé.
+ * (listes de points clés, points obligatoires, identifiant dans « Mes parcours »). `null` si le tracé n’est pas calculé.
  */
 export function catalogEntry(snapshot: Snapshot, name: string): CatalogEntry | null {
   const cached = snapshot.cached;
@@ -132,7 +132,7 @@ export function entriesFromFile(bytes: Uint8Array, fileName: string, activity: A
   const points = section === 'routes' ? [] : content.points;
   const lines = section === 'kmz' ? [] : content.lines;
   if (section === 'kmz' && !points.length) throw new Error('Aucun repère trouvé. Pour un tracé, choisissez Parcours.');
-  if (section === 'routes' && !lines.length) throw new Error('Aucun tracé trouvé. Pour des repères, choisissez KMZ.');
+  if (section === 'routes' && !lines.length) throw new Error('Aucun tracé trouvé. Pour des repères, choisissez « Points clés ».');
   const name = fileName.replace(/\.(kmz|kml)$/i, '').replace(/_+/g, ' ').trim().slice(0, MAX_NAME) || 'Sans nom';
   if (!points.length && !lines.length) throw new Error('Ce fichier ne contient ni tracé ni point.');
   if (lines.length > MAX_STAGES) throw new Error(`Ce fichier contient plus de ${MAX_STAGES} tracés séparés.`);
@@ -149,7 +149,7 @@ export function readCatalogPoints(value: unknown): LibraryPoint[] {
   return value;
 }
 
-/** Copie personnelle et modifiable d’une liste de la bibliothèque, pour « Mes KMZ ». */
+/** Copie personnelle et modifiable d’une liste de la bibliothèque, pour « Mes points clés ». */
 export function personalList(name: string, points: LibraryPoint[], now: string, makeId: () => string = () => crypto.randomUUID()): Collection {
   return { id: makeId(), name: name.slice(0, MAX_NAME), updatedAt: now, points: points.map(p => ({ ...p, id: makeId() })) };
 }
