@@ -311,3 +311,13 @@ dialog.hgp-console {
     padding: 10px;
   }
 }
+.hgp-console-resolved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #20563f;
+  background: #e8f1e5;
+  border-radius: 20px;
+  padding: 6px 12px;
+  font-weight: 600;
+}

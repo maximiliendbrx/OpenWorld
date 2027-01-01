@@ -166,9 +166,8 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
   const canAdd = admin || (here !== null && addable.has(here));
   const visibleRoutes = section === 'kmz' ? [] : routes;
   const visibleLists = section === 'routes' ? [] : lists;
-  // Les dossiers sont partagés. Les responsables doivent pouvoir remplir un dossier vide.
-  const branches = section === 'all' || admin ? folders
-    : catalogBranches(folders, [...visibleRoutes, ...visibleLists], addable);
+  const branches = section === 'all' ? folders
+    : catalogBranches(folders, section === 'routes' ? routes : lists);
   const subfolders = childFolders(branches, here);
   const items = folderItems(visibleRoutes, here);
   const listItems = folderItems(visibleLists, here);
@@ -279,7 +278,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
           </li>)}</ul>}
         </>}
     </div>
-    {dialog?.type === 'new' && <Modal title="Nouveau dossier" onClose={() => show(null)}><NameForm initial="" action="Créer le dossier" busy={busy} onSubmit={name => void apply(() => backend.createFolder(name, here), `Dossier « ${name} » créé.`)}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
+    {dialog?.type === 'new' && <Modal title="Nouveau dossier" onClose={() => show(null)}><NameForm initial="" action="Créer le dossier" busy={busy} onSubmit={name => void apply(() => backend.createFolder(name, here), `Dossier « ${name} » créé.${section === 'all' ? '' : ' Retrouvez-le dans « Tout » pour le remplir.'}`)}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'rename' && <Modal title="Renommer" onClose={() => show(null)}><NameForm initial={dialog.target.name} action="Renommer" busy={busy} onSubmit={name => void apply(() => RENAME[dialog.target.kind](dialog.target.id, name), 'Nom modifié.')}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'move' && <Modal title={`Déplacer « ${dialog.target.name} »`} onClose={() => show(null)}><MoveForm folders={folders} target={dialog.target} busy={busy} onSubmit={destination => void apply(() => MOVE[dialog.target.kind](dialog.target.id, destination), 'Déplacement effectué.')}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'delete' && <ConfirmDialog title={`Supprimer « ${dialog.target.name} » ?`} message={DELETE_TEXT[dialog.target.kind]} onCancel={() => show(null)} onConfirm={() => { const { target } = dialog; setDialog(null); void apply(() => DELETE[target.kind](target.id), 'Suppression effectuée.'); }}/>}

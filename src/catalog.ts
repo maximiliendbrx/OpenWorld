@@ -36,8 +36,8 @@ export function folderPath(folders: CatalogFolder[], id: string | null): Catalog
   return path;
 }
 
-/** Garder les branches contenant des éléments visibles ou accessibles en écriture. */
-export function catalogBranches(folders: CatalogFolder[], items: Filed[], writable: Set<string>) {
+/** Conserver les dossiers contenant un élément du type choisi et tous leurs parents. */
+export function catalogBranches(folders: CatalogFolder[], items: Filed[]) {
   const parents = new Map(folders.map(f => [f.id, f.parentId]));
   const visible = new Set<string>();
   const include = (id: string | null) => {
@@ -47,7 +47,6 @@ export function catalogBranches(folders: CatalogFolder[], items: Filed[], writab
     }
   };
   items.forEach(item => include(item.folderId));
-  writable.forEach(include);
   return folders.filter(folder => visible.has(folder.id));
 }
 

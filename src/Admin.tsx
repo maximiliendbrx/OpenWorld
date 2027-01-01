@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   ShieldCheck,
   Users,
   LayoutDashboard,
@@ -860,19 +861,19 @@ export default function Admin({
                             {t.kind === 'probleme' ? 'Problème' : 'Suggestion'}{' '}
                             · {date(t.created_at, true)}
                           </b>
-                          <select
-                            aria-label="État du message"
-                            value={t.resolution}
-                            onChange={(e) =>
-                              change('ticket', t.id, { status: e.target.value })
-                            }
-                          >
-                            {Object.entries(statuses).map(([k, v]) => (
-                              <option key={k} value={k}>
-                                {v}
-                              </option>
-                            ))}
-                          </select>
+                          {t.resolution === 'done' ? (
+                            <span className="hgp-console-resolved">
+                              <Check size={16} aria-hidden="true" /> Résolu
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="solid"
+                              onClick={() => change('ticket', t.id, { status: 'done' })}
+                            >
+                              <Check size={16} aria-hidden="true" /> Résolu
+                            </button>
+                          )}
                         </div>
                         <p>
                           {t.sender_name} ·{' '}

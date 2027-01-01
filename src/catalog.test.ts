@@ -153,11 +153,15 @@ describe('rubriques de la bibliothèque publique', () => {
     expect(() => entriesFromFile(kmz(line(45, 30, () => 0)), 'Tour.kmz', 'road', nextId, 'kmz')).toThrow('Aucun repère');
   });
 
-  it('garde les parents des KMZ et les destinations autorisées', () => {
-    const folders = ['France', 'Alpes', 'Vide', 'Autre'].map(name => ({
-      name, id: name, parentId: name === 'Alpes' ? 'France' : null,
-    }));
-    expect(catalogBranches(folders, [{ folderId: 'Alpes' }], new Set(['Vide'])).map(f => f.id))
-      .toEqual(['France', 'Alpes', 'Vide']);
+  it('affiche uniquement les branches contenant le type choisi, même en profondeur', () => {
+    expect(catalogBranches(folders, routes).map(f => f.id)).toEqual(['tour', 'y26', 'e2']);
+    expect(catalogBranches(folders, [{ folderId: 'cols' }]).map(f => f.id)).toEqual(['cols']);
+    expect(catalogBranches(folders, [{ folderId: 'e10' }]).map(f => f.id)).toEqual(['tour', 'y26', 'e10']);
+  });
+
+  it('masque tous les dossiers sans résultat et conserve les destinations de classement', () => {
+    expect(catalogBranches(folders, [])).toEqual([]);
+    expect(catalogBranches(folders, [{ folderId: null }])).toEqual([]);
+    expect(destinations(folders).map(d => d.id)).toContain('e10');
   });
 });
