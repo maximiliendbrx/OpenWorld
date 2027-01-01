@@ -73,7 +73,7 @@ export function clearRouteCache() { memo.clear(); }
 const remember = (key: string, route: ScoredRoute) => { if (memo.size >= MEMO_LIMIT) memo.delete(memo.keys().next().value as string); memo.set(key, route); };
 
 type ScoredRoute = Route & { duration?: number; majorRoadMetres?: number };
-type Context = { signal: AbortSignal; activity: Activity; avoidFastRoads: boolean; tick: () => void };
+type Context = { fresh: boolean; signal: AbortSignal; activity: Activity; avoidFastRoads: boolean; tick: () => void };
 
 class RoutingLimitError extends Error {}
 class PointError extends Error {}
@@ -287,7 +287,7 @@ async function reduceDetour(a: Point, b: Point, ctx: Context, base: ScoredRoute,
 /** Calcule une portion et la découpe si le service ne peut pas la traiter en une fois. */
 async function solve(a: Point, b: Point, ctx: Context, alternative = 0, depth = 0): Promise<ScoredRoute> {
   const key = `${endpoint}|${ctx.activity}|${b.closesLoop ? 'loop' : 'leg'}|${ctx.avoidFastRoads ? 'v' : 'n'}|${alternative}|${cell(a)}|${cell(b)}`;
-  const known = memo.get(key);
+  const known = ctx.fresh ? undefined : memo.get(key);
   if (known) { ctx.tick(); return known; }
   const length = haversine([a.lat, a.lng], [b.lat, b.lng]);
   let result: ScoredRoute | undefined;
@@ -360,8 +360,49 @@ export function assembleRoute(results: Route[]): Route {
 }
 
 const emptyLeg = (): Route => ({ coordinates: [], legs: [[]], distance: 0, legAscents: [0], legElevations: [[]], legMajorRoadMetres: [0] });
+/** Indices des seules portions adjacentes, sans franchir une coupure ni sortir de l’étape. */
+export function adjacentLegs(points: Point[], index: number, start = 0, end = points.length - 1) {
+  return [index - 1, index].filter(i => i >= start && i < end && !points[i + 1].startsNewStage);
+}
+
+/** Le moteur ne reçoit que deux ou trois points. On ne remplace les portions
+ * demandées qu’une fois le calcul complet, sans modifier la source (Annuler). */
+export async function recalculateAroundPoint(
+  points: Point[], activity: Activity, signal: AbortSignal, source: Route,
+  selection: { index: number; start: number; end: number }, avoidFastRoads = false,
+  onProgress?: (done: number, total: number) => void,
+): Promise<Route> {
+  const { index, start, end } = selection;
+  const indices = adjacentLegs(points, index, start, end);
+  if (!indices.length) return source;
+  const distances = source.legDistances;
+  if (source.legs.length !== points.length - 1 || distances?.length !== source.legs.length ||
+      source.legs.some((leg, i) => !leg || !Number.isFinite(distances[i]))) {
+    throw new Error('Données incomplètes. Le tracé d’origine est conservé.');
+  }
+  const first = indices[0];
+  const local = await calculateRoute(points.slice(first, first + indices.length + 1), activity, signal, undefined, avoidFastRoads, onProgress, true);
+  const legs = source.legs.slice();
+  const legDistances = distances.slice();
+  const legAscents = source.legAscents?.slice() ?? legs.map(() => null);
+  const legElevations = source.legElevations?.slice() ?? legs.map(leg => leg.map(() => null));
+  const legMajorRoadMetres = source.legMajorRoadMetres || local.legMajorRoadMetres
+    ? source.legMajorRoadMetres?.slice() ?? legs.map(() => null) : undefined;
+  let distance = source.distance;
+  indices.forEach((i, j) => {
+    legs[i] = local.legs[j];
+    legDistances[i] = local.legDistances![j];
+    distance += legDistances[i] - distances[i];
+    legAscents[i] = local.legAscents![j];
+    legElevations[i] = local.legElevations![j];
+    if (legMajorRoadMetres) legMajorRoadMetres[i] = local.legMajorRoadMetres?.[j] ?? null;
+  });
+  return { ...source, legs, legDistances, legAscents, legElevations, legMajorRoadMetres,
+    distance: Math.max(0, distance), ...joinLegs(legs, legElevations) };
+}
+
 /** Calcule un parcours de n'importe quelle longueur et avec des centaines de points ; coordinates returned are [latitude, longitude]. */
-export async function calculateRoute(points: Point[], activity: Activity, signal: AbortSignal, previous?: { points: Point[]; route: Route; recalculate?: number[] }, avoidFastRoads = false, onProgress?: (done: number, total: number) => void): Promise<Route> {
+export async function calculateRoute(points: Point[], activity: Activity, signal: AbortSignal, previous?: { points: Point[]; route: Route }, avoidFastRoads = false, onProgress?: (done: number, total: number) => void, fresh = false): Promise<Route> {
   const total = points.length - 1;
   const results: Route[] = new Array(Math.max(0, total));
   const inner = new AbortController();
@@ -370,7 +411,7 @@ export async function calculateRoute(points: Point[], activity: Activity, signal
   signal.addEventListener('abort', forward, { once: true });
   let done = 0;
   const report = () => onProgress?.(done, total);
-  const ctx: Context = { signal: inner.signal, activity, avoidFastRoads, tick: report };
+  const ctx: Context = { fresh, signal: inner.signal, activity, avoidFastRoads, tick: report };
   const old = new Map<string, number>();
   previous?.points.forEach((point, i) => {
     const next = previous.points[i + 1];
@@ -394,7 +435,7 @@ export async function calculateRoute(points: Point[], activity: Activity, signal
           const oldIndex = previous ? reusable(a, b) : -1;
           const leg = oldIndex >= 0 ? previous?.route.legs[oldIndex] : undefined;
           const length = oldIndex >= 0 ? previous?.route.legDistances?.[oldIndex] : undefined;
-          if (leg && length !== undefined && !previous?.recalculate?.includes(oldIndex)) results[index] = { coordinates: leg, legs: [leg], distance: length, legAscents: [previous?.route.legAscents?.[oldIndex] ?? null], legElevations: previous?.route.legElevations ? [previous.route.legElevations[oldIndex]] : undefined, legMajorRoadMetres: [previous?.route.legMajorRoadMetres?.[oldIndex] ?? null] };
+          if (leg && length !== undefined) results[index] = { coordinates: leg, legs: [leg], distance: length, legAscents: [previous?.route.legAscents?.[oldIndex] ?? null], legElevations: previous?.route.legElevations ? [previous.route.legElevations[oldIndex]] : undefined, legMajorRoadMetres: [previous?.route.legMajorRoadMetres?.[oldIndex] ?? null] };
           else results[index] = avoidFastRoads || b.closesLoop ? await calculatePreferredLeg(a, b, ctx) : await solve(a, b, ctx);
         }
         done++; report();

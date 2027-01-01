@@ -1,5 +1,5 @@
 import { describe, afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { calculateRoute, clearRouteCache, resetRoutingPace, routeKey, continuousSegments, createGpx, majorRoadDistance, routingTuning, type Point, routeSections, editableLegs } from './routing';
+import { adjacentLegs, recalculateAroundPoint, calculateRoute, clearRouteCache, resetRoutingPace, routeKey, continuousSegments, createGpx, majorRoadDistance, routingTuning, type Point, routeSections, editableLegs } from './routing';
 import { compactRoute } from './compact';
 import { readDraft, writeDraft, type Snapshot } from './storage';
 beforeEach(() => { clearRouteCache(); routingTuning.retryBaseMs = 0; routingTuning.rateLimitBaseMs = 0; routingTuning.minGapMs = 0; resetRoutingPace(); });
@@ -381,7 +381,7 @@ describe('détours entre points de passage', () => {
     const route = await calculateRoute(chile, 'road', new AbortController().signal, undefined, true);
     expect(route.distance).toBe(52681);
     expect(fetch).toHaveBeenCalledTimes(2);
-    const edited = await calculateRoute(chile, 'road', new AbortController().signal, { route, points: chile, recalculate: [1] });
+    const edited = await recalculateAroundPoint(chile, 'road', new AbortController().signal, route, { index: 2, start: 0, end: 2 });
     expect(edited.legDistances).toEqual([37287, 7782]);
     expect(fetch).toHaveBeenCalledTimes(4);
   });
@@ -390,5 +390,45 @@ describe('détours entre points de passage', () => {
     const normal = fetch.getMockImplementation()!;
     fetch.mockImplementation(url => url.includes('asia-pacific') ? Promise.reject(new Error('Le service est indisponible')) : normal(url));
     expect((await calculateRoute(chile, 'road', new AbortController().signal)).distance).toBe(52681);
+  });
+});
+
+describe('recalcul local du point 14', () => {
+  const trip = Array.from({length: 17}, (_, i) => ({ id: String(i + 1), lat: 45, lng: 6 + i / 100 }));
+  const selection = { index: 13, start: 0, end: 16 };
+  it('ne transmet que 13–14 et 14–15 et préserve les détours manuels avant et après', async () => {
+    vi.stubGlobal('fetch', fakeService());
+    const source = await calculateRoute(trip, 'road', new AbortController().signal);
+    source.legs[11][1] = [45.03, 6.115];
+    source.legs[14][1] = [45.04, 6.145];
+    source.legMajorRoadMetres = source.legs.map((_, i) => i);
+    const original = structuredClone(source);
+    const calls: number[][][] = [];
+    vi.stubGlobal('fetch', fakeService(130000, pair => calls.push(pair)));
+    const totals: number[] = [];
+    const result = await recalculateAroundPoint(trip, 'road', new AbortController().signal, source, selection, false, (_, total) => totals.push(total));
+    expect(calls).toEqual([[[6.12,45],[6.13,45]], [[6.13,45],[6.14,45]]]);
+    expect(new Set(totals)).toEqual(new Set([2]));
+    expect(source).toEqual(original);
+    result.legs.forEach((leg, i) => {
+      if (i === 12 || i === 13) return;
+      expect(leg).toBe(source.legs[i]);
+      expect(result.legDistances![i]).toBe(source.legDistances![i]);
+      expect(result.legElevations![i]).toBe(source.legElevations![i]);
+      expect(result.legAscents![i]).toBe(source.legAscents![i]);
+      expect(result.legMajorRoadMetres![i]).toBe(i);
+    });
+  });
+  it('ne franchit ni les limites de l’étape ouverte ni une rupture', () => {
+    expect(adjacentLegs(trip, 13, 13, 16)).toEqual([13]);
+    expect(adjacentLegs(trip, 13, 0, 13)).toEqual([12]);
+    expect(adjacentLegs(trip.map((p,i) => ({...p, startsNewStage:i===13})), 13)).toEqual([13]);
+  });
+  it('refuse de recalculer le reste si une donnée manque', async () => {
+    const fetch = fakeService();
+    vi.stubGlobal('fetch', fetch);
+    await expect(recalculateAroundPoint(trip, 'road', new AbortController().signal,
+      {legs:[], coordinates:[], distance:0}, selection)).rejects.toThrow('conservé');
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

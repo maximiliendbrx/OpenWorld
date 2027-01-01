@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, CircleMarker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { Bug, Lightbulb, Flag, Mountain, ArrowUpRight, Download, Upload, Plus, X, Undo2, Redo2, RotateCcw, Trash2, LocateFixed, Expand, MapPin, ChevronDown, ArrowDown, LoaderCircle, Check, Info, PersonStanding, Save, FolderOpen, Pencil, CornerUpLeft } from 'lucide-react';
-import { calculateRoute, continuousSegments, editableLegs, routeSections, createGpx, routeKey, MAX_POINTS, type Activity, type Point, type Route } from './routing';
+import { adjacentLegs, recalculateAroundPoint, calculateRoute, continuousSegments, editableLegs, routeSections, createGpx, routeKey, MAX_POINTS, type Activity, type Point, type Route } from './routing';
 import { calculateAscent } from './elevation';
 import { importGpxFiles, type Trace } from './combine';
 import { downloadGpx } from './download';
@@ -176,7 +176,8 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const [elevation, setElevation] = useState<{ route: Route; ascent: number | null; failed: boolean } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const refreshLegs = useRef<{ source: CachedRoute; indices: number[] } | null>(null);
+  const refreshLegs = useRef<{ source: CachedRoute; index: number; start: number; end: number } | null>(null);
+  const failedRefresh = useRef<typeof refreshLegs.current>(null);
   const [retry, setRetry] = useState(0);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [fit, setFit] = useState(initialDraft?.points.length ? 1 : 0);
@@ -498,11 +499,11 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const recalculateAround = (index: number) => {
     const source = cachedRoute.current;
     if (!source || busy || !fullRoute?.legDistances) return;
-    const indices = [index - 1, index].filter(i => i >= start && i < end && !allPoints[i + 1].startsNewStage);
+    const indices = adjacentLegs(allPoints, index, start, end);
     if (!indices.length) return;
     recordChange();
     userStarted.current = true;
-    refreshLegs.current = { source, indices };
+    refreshLegs.current = { source, index, start, end };
     setRetry(x => x + 1);
   };
   const finishLoop = () => {
@@ -607,23 +608,42 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     setStreetView(false);
   };
   useEffect(() => {
-    setResult(null); setError(''); setExported(false);
-    if (allPoints.length < 2) { setBusy(false); return; }
+    setError(''); setExported(false);
+    if (allPoints.length < 2) { setResult(null); setBusy(false); return; }
+    failedRefresh.current = null;
     const refresh = refreshLegs.current;
     refreshLegs.current = null;
-    const recalculate = refresh && refresh.source === cachedRoute.current && routeKey(refresh.source.activity, refresh.source.points) === key ? refresh.indices : undefined;
+    if (refresh && (refresh.source !== cachedRoute.current || routeKey(refresh.source.activity, refresh.source.points) !== key)) {
+      setError('Le parcours a changé. Sélectionnez à nouveau le point.'); setBusy(false); return;
+    }
+    const recalculate = refresh !== null;
+    if (!recalculate) setResult(null);
     if (!recalculate && cachedRoute.current && routeKey(cachedRoute.current.activity, cachedRoute.current.points) === key) { setResult({ key, route: cachedRoute.current.route }); setBusy(false); return; }
     setBusy(true);
     const controller = new AbortController(); let active = true; let stall: ReturnType<typeof setTimeout> | undefined;
     // Le calcul n'est abandonné que s'il ne progresse plus du tout pendant 4 minutes (un très long parcours peut durer bien plus).
-    const armStall = () => { clearTimeout(stall); stall = setTimeout(() => { if (active) { setError('Le service de calcul ne répond plus. Cliquez sur « Réessayer » : les portions déjà calculées sont conservées.'); setBusy(false); controller.abort(); } }, 240_000); };
+    const armStall = () => { clearTimeout(stall); stall = setTimeout(() => { if (active) { failedRefresh.current = refresh; setError('Le service de calcul ne répond plus. Cliquez sur « Réessayer » : les portions déjà calculées sont conservées.'); setBusy(false); controller.abort(); } }, 240_000); };
     const timer = setTimeout(() => {
       armStall(); setProgress(null);
-      const previous = cachedRoute.current?.activity === activity ? { ...cachedRoute.current, recalculate } : undefined;
-      calculateRoute(allPoints, activity, controller.signal, previous, avoidFastRoads, (done, total) => { if (!active) return; armStall(); setProgress(current => current?.done === done && current.total === total ? current : { done, total }); }).then(route => { if (active) { cachedRoute.current = { key: routeKey(activity, allPoints, avoidFastRoads), activity, avoidFastRoads, points: allPoints, route }; setResult({ key, route }); } }).catch(e => { if (active && !controller.signal.aborted) {
-        if (recalculate && previous) setResult({ key, route: previous.route });
-        setError(e instanceof Error ? e.message : 'Impossible de calculer le parcours.');
-      } }).finally(() => { clearTimeout(stall); if (active) { setBusy(false); setProgress(null); } });
+      const report = (done: number, total: number) => {
+        if (!active) return;
+        armStall();
+        setProgress(current => current?.done === done && current.total === total ? current : { done, total });
+      };
+      const previous = cachedRoute.current?.activity === activity ? cachedRoute.current : undefined;
+      const task = refresh
+        ? recalculateAroundPoint(allPoints, activity, controller.signal, refresh.source.route, refresh, avoidFastRoads, report)
+        : calculateRoute(allPoints, activity, controller.signal, previous, avoidFastRoads, report);
+      task.then(route => {
+        if (!active || controller.signal.aborted) return;
+        cachedRoute.current = { key: routeKey(activity, allPoints, avoidFastRoads), activity, avoidFastRoads, points: allPoints, route };
+        setResult({ key, route });
+      }).catch(e => {
+        if (active && !controller.signal.aborted) {
+          failedRefresh.current = refresh;
+          setError(e instanceof Error ? e.message : 'Impossible de calculer le parcours.');
+        }
+      }).finally(() => { clearTimeout(stall); if (active) { setBusy(false); setProgress(null); } });
     }, 400);
     return () => { active = false; clearTimeout(timer); clearTimeout(stall); controller.abort(); };
   }, [key, retry]);
@@ -695,11 +715,11 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
         <div className="map-edit-controls" role="group" aria-label="Modifier le parcours"><button onClick={undo} disabled={!history.current.length} aria-label="Annuler la dernière modification" title="Annuler"><Undo2 size={19}/></button><button onClick={redo} disabled={!redoHistory.current.length} aria-label="Rétablir la modification annulée" title="Rétablir"><Redo2 size={19}/></button><button className="finish-loop" onClick={finishLoop} disabled={allPoints.length < 2 || (allPoints[0].lat === allPoints[allPoints.length - 1].lat && allPoints[0].lng === allPoints[allPoints.length - 1].lng)} title="Revenir au départ"><RotateCcw size={16}/> Fermer la boucle</button><button className="return-mode" aria-pressed={returnMode} onClick={() => { setReturnMode(value => !value); setInsertAfter(null); }} disabled={!returnMode && allPoints.length < 2} title={returnMode ? 'Quitter le mode retour' : 'Tracer et modifier le retour sans ajouter de point sur l’aller'}><CornerUpLeft size={16}/> Mode retour</button></div>
         <div className="map-stage">
         {placing && <div className="placing-banner" role="status"><span>Cliquez sur la carte pour placer le point</span><button onClick={() => setPlacing(null)}>Annuler</button></div>}
-        <MapContainer center={[45.899, 6.129]} zoom={13} zoomControl={false} doubleClickZoom={false} className="map" preferCanvas>{baseLayer === 'latin' && !latinFailed ? <LatinBaseLayer key="latin" onFail={() => setLatinFailed(true)}/> : <TileLayer key="osm" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"/>}<MapActions points={points} whole={route?.coordinates ?? (selectedStage === null && cachedRoute.current && routeKey(cachedRoute.current.activity, cachedRoute.current.points) === key ? cachedRoute.current.route.coordinates : null)} onFocusDone={() => setFocusTarget(null)} onLocateDone={() => setLocate(0)} onPositionDone={() => setInitialPosition(null)} add={add} legs={editableLegs(points, route?.legs ?? [], returnMode)} onLegClick={(i, lat, lng) => { if (placing) placeLibraryPoint(placing, lat, lng); else addCheckpoint(i, lat, lng); }} focus={focusTarget && { bounds: focusTarget.bounds, n: focusTarget.n }} fit={fit} locate={locate} onError={setError} initialPosition={initialPosition} streetView={streetView} onStreetView={openStreetView}/><ZoomButtons/><ZoomWatcher onZoom={setZoom}/><LibraryMarkers collections={activeCollections} zoom={zoom} onAdd={add} onEdit={(collectionId, pointId) => { setEditPoint({ collectionId, pointId }); setLibraryOpen(true); }} onMove={moveLibraryPoint}/>{hoverPoint && <CircleMarker center={hoverPoint} radius={11} interactive={false} pathOptions={{ color: '#fff', weight: 3, fillColor: '#f97316', fillOpacity: 1 }}/>}{route && <RouteLines key={selectedStage ?? 'all'} sections={sections}/>}{mandatory.map((m, i) => <Marker key={m.id} position={[m.lat, m.lng]} icon={mandatoryIcon(zoom, visited[i])} zIndexOffset={-200}><Tooltip direction="top" offset={[0, -12]}>{m.name}</Tooltip><Popup><strong>{m.name}</strong><p>{visited[i] ? 'Point obligatoire : le tracé passe ici.' : 'Point obligatoire : le tracé n’y passe pas encore.'}{m.description ? ` ${m.description}` : ''}</p><button disabled={visited[i]} onClick={() => add(m.lat, m.lng)}>Ajouter au parcours</button></Popup></Marker>)}{selectedPath && <Polyline positions={selectedPath} interactive={false} pathOptions={{ color: '#f97316', weight: 8, opacity: 0.95 }}/>}{points.map((p, i) => <Marker key={p.id} position={[p.lat, p.lng]} draggable icon={waypointIcon(i + 1, zoom)} eventHandlers={{ dragend: e => { const position = e.target.getLatLng(); change(points.map(x => x.id === p.id ? { ...x, lat: position.lat, lng: position.lng } : x)); } }}><Popup><strong>{pointLabel(p, i, points.length, boundaries, allPoints)}</strong><p>{boundaries.includes(p.id) ? (selectedStage === boundaries.indexOf(p.id) + 1 ? "Déplacez le départ : l’arrivée précédente restera à sa position." : "Déplacez l’arrivée : le départ suivant restera à sa position.") : p.startsNewStage ? "Déplacez le départ de cette étape indépendamment." : "Déplacez ce point pour forcer le parcours à passer par ici."}</p>{fullRoute?.legDistances && points.length > 1 && <button type="button" style={{ display: 'block', marginBottom: 8 }} onClick={e => { e.stopPropagation(); recalculateAround(start + i); }}>Recalculer autour de ce point</button>}<button disabled={boundaries.includes(p.id) || p.startsNewStage} onClick={e => { e.stopPropagation(); change(points.filter(x => x.id !== p.id)); }}>Supprimer ce point</button></Popup></Marker>)}</MapContainer>
+        <MapContainer center={[45.899, 6.129]} zoom={13} zoomControl={false} doubleClickZoom={false} className="map" preferCanvas>{baseLayer === 'latin' && !latinFailed ? <LatinBaseLayer key="latin" onFail={() => setLatinFailed(true)}/> : <TileLayer key="osm" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"/>}<MapActions points={points} whole={route?.coordinates ?? (selectedStage === null && cachedRoute.current && routeKey(cachedRoute.current.activity, cachedRoute.current.points) === key ? cachedRoute.current.route.coordinates : null)} onFocusDone={() => setFocusTarget(null)} onLocateDone={() => setLocate(0)} onPositionDone={() => setInitialPosition(null)} add={add} legs={editableLegs(points, route?.legs ?? [], returnMode)} onLegClick={(i, lat, lng) => { if (placing) placeLibraryPoint(placing, lat, lng); else addCheckpoint(i, lat, lng); }} focus={focusTarget && { bounds: focusTarget.bounds, n: focusTarget.n }} fit={fit} locate={locate} onError={setError} initialPosition={initialPosition} streetView={streetView} onStreetView={openStreetView}/><ZoomButtons/><ZoomWatcher onZoom={setZoom}/><LibraryMarkers collections={activeCollections} zoom={zoom} onAdd={add} onEdit={(collectionId, pointId) => { setEditPoint({ collectionId, pointId }); setLibraryOpen(true); }} onMove={moveLibraryPoint}/>{hoverPoint && <CircleMarker center={hoverPoint} radius={11} interactive={false} pathOptions={{ color: '#fff', weight: 3, fillColor: '#f97316', fillOpacity: 1 }}/>}{route && <RouteLines key={selectedStage ?? 'all'} sections={sections}/>}{mandatory.map((m, i) => <Marker key={m.id} position={[m.lat, m.lng]} icon={mandatoryIcon(zoom, visited[i])} zIndexOffset={-200}><Tooltip direction="top" offset={[0, -12]}>{m.name}</Tooltip><Popup><strong>{m.name}</strong><p>{visited[i] ? 'Point obligatoire : le tracé passe ici.' : 'Point obligatoire : le tracé n’y passe pas encore.'}{m.description ? ` ${m.description}` : ''}</p><button disabled={visited[i]} onClick={() => add(m.lat, m.lng)}>Ajouter au parcours</button></Popup></Marker>)}{selectedPath && <Polyline positions={selectedPath} interactive={false} pathOptions={{ color: '#f97316', weight: 8, opacity: 0.95 }}/>}{points.map((p, i) => <Marker key={p.id} position={[p.lat, p.lng]} draggable icon={waypointIcon(i + 1, zoom)} eventHandlers={{ dragend: e => { const position = e.target.getLatLng(); change(points.map(x => x.id === p.id ? { ...x, lat: position.lat, lng: position.lng } : x)); } }}><Popup><strong>{pointLabel(p, i, points.length, boundaries, allPoints)}</strong><p>{boundaries.includes(p.id) ? (selectedStage === boundaries.indexOf(p.id) + 1 ? "Déplacez le départ : l’arrivée précédente restera à sa position." : "Déplacez l’arrivée : le départ suivant restera à sa position.") : p.startsNewStage ? "Déplacez le départ de cette étape indépendamment." : "Déplacez ce point pour forcer le parcours à passer par ici."}</p>{fullRoute?.legDistances && adjacentLegs(points, i).length > 0 && <button disabled={busy} type="button" style={{ display: 'block', marginBottom: 8 }} onClick={e => { e.stopPropagation(); recalculateAround(start + i); }}>Recalculer autour de ce point<small style={{display: 'block', marginTop: 4}}>{adjacentLegs(points, i).map(n => `${n + 1} → ${n + 2}`).join(' et ')} uniquement</small></button>}<button disabled={boundaries.includes(p.id) || p.startsNewStage} onClick={e => { e.stopPropagation(); change(points.filter(x => x.id !== p.id)); }}>Supprimer ce point</button></Popup></Marker>)}</MapContainer>
         <button className={`street-button ${streetView ? "active" : ""}`} aria-label="Ouvrir Street View" aria-pressed={streetView} title="Voir une route dans Google Street View" onClick={() => setStreetView(value => !value)}><PersonStanding size={20}/></button><div className="map-tools"><button aria-label="Afficher tout le parcours" title="Afficher le parcours" disabled={!points.length} onClick={() => setFit(x => x + 1)}><Expand size={19}/></button><button aria-label="Me localiser" title="Me localiser" onClick={() => setLocate(x => x + 1)}><LocateFixed size={20}/></button></div>
         <div className="map-instruction"><span className="instruction-icon"><Plus size={18}/></span><span>{streetView ? 'Cliquez sur la route à voir dans Street View.' : points.length === 0 ? 'Tout commence par un premier point.' : insertAfter ? 'Choisissez la position de votre nouveau checkpoint.' : returnMode ? 'Mode retour activé.' : route ? 'Cliquez sur le tracé pour ajouter un checkpoint.' : 'Ajoutez un point ou déplacez vos étapes.'}<small>{streetView ? 'La vue s’ouvrira dans Google Maps' : points.length === 0 ? 'Cliquez où votre aventure commence' : returnMode && !insertAfter ? 'Sur l’orange : ajoutez un point. Ailleurs : prolongez' : route ? 'Déplacez-le pour imposer le chemin souhaité' : 'Le parcours s’adapte automatiquement'}</small></span>{points.length === 0 && !streetView && <ArrowDown size={17}/>}</div>
         <button type="button" className="map-layer" aria-label="Changer le fond de carte" title="Changer le fond de carte" onClick={() => setBaseLayer(layer => layer === 'latin' ? 'osm' : 'latin')}><span className="layer-preview"/> {baseLayer === 'latin' && !latinFailed ? 'Noms internationaux' : 'OpenStreetMap (noms locaux)'} <ChevronDown size={12}/></button>
-        {(busy || error) && <div className={`route-status ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{busy && !error ? <><LoaderCircle className="spin" size={17}/> {progress && progress.total > 1 ? `Calcul du parcours… ${Math.min(progress.done, progress.total)}/${progress.total} portions` : 'Recherche du meilleur chemin…'}</> : <><Info size={18}/><span>{error}</span>{points.length >= 2 && <button onClick={() => setRetry(x => x + 1)}>Réessayer</button>}</>}</div>}
+        {(busy || error) && <div className={`route-status ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{busy && !error ? <><LoaderCircle className="spin" size={17}/> {progress && progress.total > 1 ? `Calcul en cours… ${Math.min(progress.done, progress.total)}/${progress.total} portions` : 'Recherche du meilleur chemin…'}</> : <><Info size={18}/><span>{error}</span>{points.length >= 2 && <button onClick={() => { refreshLegs.current = failedRefresh.current; setRetry(x => x + 1); }}>Réessayer</button>}</>}</div>}
         </div>
         {!phone && <ElevationProfile route={route} onHover={setHoverPoint} onSelect={setSelectedPath} onRecalculate={() => { cachedRoute.current = null; setRetry(x => x + 1); }}/>}
       </section>}
