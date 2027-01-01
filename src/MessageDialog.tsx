@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Check, Copy, Send, X } from 'lucide-react';
+import { captureBugView } from './bugCapture';
 import { CONTACT_EMAIL } from './feedback';
 import { MESSAGE_MAX_LENGTH, isSendable, sendMessage, type MessageKind, type Sender } from './messages';
 
@@ -13,13 +14,28 @@ export default function MessageDialog({ icon, title, text, kind, sender, placeho
   const [state, setState] = useState<'writing' | 'sending' | 'sent'>('writing');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-  useEffect(() => { field.current?.focus(); }, []);
+  const [capture, setCapture] = useState<string | null | undefined>();
+  const [attach, setAttach] = useState(true);
+  const pending = kind === 'probleme' && attach && capture === undefined;
+  useEffect(() => {
+    if (kind !== 'probleme') { field.current?.focus(); return; }
+    let active = true;
+    const finish = (image: string | null) => {
+      if (!active) return;
+      active = false;
+      window.clearTimeout(timeout);
+      setCapture(image);
+    };
+    const timeout = window.setTimeout(() => finish(null), 8000);
+    void captureBugView().then(finish, () => finish(null));
+    return () => { active = false; window.clearTimeout(timeout); };
+  }, [kind]);
   useEffect(() => { if (state === 'sent') close.current?.focus(); }, [state]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!isSendable(message) || state === 'sending') return;
+    if (pending || !isSendable(message) || state === 'sending') return;
     setState('sending'); setError('');
-    const result = await sendMessage(kind, message);
+    const result = await sendMessage(kind, message, attach && capture ? capture.split(',')[1] : undefined);
     if (result.ok) setState('sent');
     else { setState('writing'); setError(result.error); }
   };
@@ -37,9 +53,19 @@ export default function MessageDialog({ icon, title, text, kind, sender, placeho
           <form className="message-form" onSubmit={submit}>
             <label htmlFor="message-text">Votre message</label>
             <textarea ref={field} id="message-text" rows={5} maxLength={MESSAGE_MAX_LENGTH} placeholder={placeholder} value={message} disabled={state === 'sending'} onChange={e => setMessage(e.target.value)}/>
+            {kind === 'probleme' && (capture === null
+              ? <p className="message-sender" role="status">Capture indisponible. Vous pouvez envoyer votre message sans image.</p>
+              : <div className="report-capture">
+                  <label><input type="checkbox" checked={attach} disabled={state === 'sending'} onChange={e => setAttach(e.target.checked)}/> Joindre la capture du site</label>
+                  {pending && <small role="status">Préparation de la capture…</small>}
+                  {attach && capture && <>
+                    <small>La carte et vos données visibles peuvent apparaître sur l’image envoyée à l’équipe.</small>
+                    <details><summary>Voir la capture</summary><img src={capture} alt="Aperçu de la capture jointe au signalement"/></details>
+                  </>}
+                </div>)}
             <p className="message-sender">Envoyé avec votre nom et votre adresse : <b>{sender.name || 'nom non renseigné'}</b> · {sender.email}</p>
             {error && <div className="message-error" role="alert"><p>{error}</p><p>Vous pouvez aussi écrire à {CONTACT_EMAIL} <button type="button" onClick={copy}><Copy size={13}/> {copied ? 'Copiée' : 'Copier'}</button></p></div>}
-            <div className="beta-actions"><button type="submit" className="beta-start" disabled={!isSendable(message) || state === 'sending'}><Send size={17}/> {state === 'sending' ? 'Envoi en cours…' : 'Envoyer'}</button><button ref={close} type="button" className="beta-mail" onClick={onClose}>{closeLabel}</button></div>
+            <div className="beta-actions"><button type="submit" className="beta-start" disabled={pending || !isSendable(message) || state === 'sending'}><Send size={17}/> {state === 'sending' ? 'Envoi en cours…' : 'Envoyer'}</button><button ref={close} type="button" className="beta-mail" onClick={onClose}>{closeLabel}</button></div>
           </form></>}
     </div>
   </div>;

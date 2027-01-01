@@ -255,3 +255,10 @@ header nav button{white-space:nowrap}
 .catalog-sections button:hover{background:#dfe9dc}
 .catalog-sections button[aria-pressed=true]{background:#24533d;color:white;box-shadow:0 2px 5px #163a2826}
 @media(max-width:480px){.catalog-sections{width:100%}.catalog-sections button{flex:1 1 auto;padding:0 5px;gap:4px;font-size:13px}}
+
+.report-capture{margin:12px 0;padding:12px;border-radius:10px;background:#eff4ed;color:#335541}
+.message-form .report-capture label{display:flex;align-items:center;gap:8px;cursor:pointer;margin:0}
+.report-capture input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:#24533d}
+.report-capture small,.report-capture details{display:block;font-size:12px;line-height:1.5;margin-top:6px}
+.report-capture summary{font-weight:600;cursor:pointer}
+.report-capture img{display:block;width:100%;margin-top:8px;border-radius:5px}

@@ -18,7 +18,7 @@ export default function LatinBaseLayer({ onFail }: { onFail: () => void }) {
         if (!style.ok) throw new Error('style');
         const [, adapter] = await Promise.all([import('maplibre-gl/dist/maplibre-gl.css'), import('@maplibre/maplibre-gl-leaflet')]);
         if (cancelled) return;
-        layer = adapter.maplibreGL({ style: STYLE_URL }).addTo(map);
+        layer = adapter.maplibreGL({ style: STYLE_URL, canvasContextAttributes: { preserveDrawingBuffer: true } }).addTo(map);
       } catch { if (!cancelled) onFail(); }
     })();
     return () => { cancelled = true; if (layer) map.removeLayer(layer); };

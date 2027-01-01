@@ -22,10 +22,18 @@ Deno.serve(async req => {
   const message = typeof body?.message === 'string' ? body.message.replaceAll('\u0000', '').trim() : '';
   if (!Object.hasOwn(KINDS, kind) || [...message].length < 5 || message.length > 3000) return json({ error: 'invalid' }, 400);
 
+  // Pièce jointe réservée aux signalements authentifiés. Jamais stockée en base.
+  const screenshot = body.screenshot;
+  if (screenshot !== undefined) {
+    if (kind !== 'probleme' || typeof screenshot !== 'string' || screenshot.length > 1_400_000 ||
+        !screenshot.startsWith('/9j/') || screenshot.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(screenshot) ||
+        !atob(screenshot).endsWith('\xff\xd9')) return json({ error: 'invalid' }, 400);
+  }
+
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') ?? '';
   let user = token ? (await admin.auth.getUser(token)).data.user : null;
-  if (!user && typeof body.signupUserId === 'string' && UUID.test(body.signupUserId)) {
+  if (!user && !screenshot && typeof body.signupUserId === 'string' && UUID.test(body.signupUserId)) {
     const candidate = (await admin.auth.admin.getUserById(body.signupUserId)).data.user;
     if (candidate && !candidate.email_confirmed_at && Date.now() - Date.parse(candidate.created_at) < SIGNUP_WINDOW_MS) user = candidate;
   }
@@ -46,12 +54,13 @@ Deno.serve(async req => {
   if (!key) { console.error('RESEND_API_KEY manquante'); return json({ error: 'send_failed' }, 502); }
   const sender = name || 'Nom non renseigné';
   const text = [`De : ${sender} <${user.email}>`, `Type : ${KINDS[kind]}`, '', message, '', '---', `Page : ${page || 'inconnue'}`, `Navigateur : ${browser || 'inconnu'}`, 'Pour répondre à cette personne, utilisez simplement « Répondre ».'].join('\n');
+  const attachments = screenshot ? [{ filename: 'capture-horizonsgpx.jpg', content: screenshot, content_type: 'image/jpeg' }] : undefined;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: FROM, to: [Deno.env.get('CONTACT_TO') || 'contact@horizonsgpx.com'], reply_to: user.email, subject: `[HorizonsGPX] ${KINDS[kind]} — ${sender}`, text }),
+    body: JSON.stringify({ from: FROM, to: [Deno.env.get('CONTACT_TO') || 'contact@horizonsgpx.com'], reply_to: user.email, subject: `[HorizonsGPX] ${KINDS[kind]} — ${sender}`, text, attachments }),
   }).catch(() => null);
-  if (!response?.ok) { console.error('resend', response?.status, await response?.text()); return json({ error: 'send_failed' }, 502); }
+  if (!response?.ok) { console.error('resend', response?.status); return json({ error: 'send_failed' }, 502); }
   await admin.from('openworld_messages').update({ emailed: true }).eq('id', id);
   return json({ status: 'sent' });
 });
