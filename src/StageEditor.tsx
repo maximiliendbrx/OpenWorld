@@ -1,45 +1,38 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Marker, Polyline, useMapEvents } from 'react-leaflet';
+import { CircleMarker, Marker, Polyline, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { Check, Undo2, X } from 'lucide-react';
 import { stageRanges } from './stages';
-import { editBoundary, separateStart, stageDistances, type Cut, type StageDraft } from './stageEdit';
+import { editBoundary, separateStart, stageDistances, type StageDraft } from './stageEdit';
 
 const colors = ['#17654a', '#b9501d', '#325aa8', '#844896'];
 
-function nearest(map: L.Map, draft: StageDraft, at: L.LatLng): Cut | undefined {
+// Ne proposer que les points déjà présents sur la trace, sans en créer.
+function nearest(map: L.Map, draft: StageDraft, at: L.LatLng) {
   const pos = map.project(at);
-  let best: Cut | undefined;
+  let best: string | undefined;
   let gap = 22;
-  draft.route.legs.forEach((line, leg) => {
-    if (!line.length) return;
-    let a = map.project(line[0]);
-    for (let j = 1; j < line.length; j++) {
-      const b = map.project(line[j]);
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const t = Math.max(0, Math.min(1, ((pos.x-a.x)*dx + (pos.y-a.y)*dy) / (dx*dx + dy*dy)));
-      const d = Math.hypot(pos.x-a.x-t*dx, pos.y-a.y-t*dy);
-      if (d < gap) {
-        const length = Math.hypot(dx, dy);
-        const snap = Math.min(0.25, 5 / length);
-        best = { leg, segment: j-1, fraction: t < snap ? 0 : t > 1 - snap ? 1 : t };
-        gap = d;
-      }
-      a = b;
+  draft.route.legs.forEach((line, i) => {
+    const end = line.at(-1);
+    if (!end || i === draft.route.legs.length - 1) return;
+    const d = pos.distanceTo(map.project(end));
+    if (d < gap) {
+      best = draft.points[i+1].id;
+      gap = d;
     }
   });
   return best;
 }
 
-export default function StageEditor({ initial, close }: { initial: StageDraft; close: (next?: StageDraft) => void }) {
+export default function StageEditor({ initial, close }: { initial: StageDraft; close: (boundaries?: string[]) => void }) {
   const [history, setHistory] = useState([initial]);
   const draft = history[history.length - 1];
   const [moving, select] = useState<string | null>(null);
   const [error, warn] = useState('');
   const apply = (id: string | null, at?: L.LatLng) => {
     const cut = at && nearest(map, draft, at);
-    if (at && !cut) { warn('Choisissez un emplacement sur le tracé.'); return; }
+    if (at && !cut) { warn('Sélectionnez un point existant sur le tracé.'); return; }
     try {
       const next = editBoundary(draft, id, cut);
       setHistory([...history.slice(-19), next]);
@@ -53,6 +46,13 @@ export default function StageEditor({ initial, close }: { initial: StageDraft; c
   const host = map.getContainer().parentElement!;
   return <>
     {lines.map((line, i) => line.length > 1 && <Polyline key={i} positions={line} interactive={false} pathOptions={{color:colors[i%colors.length],weight:5,opacity:1}}/>)}
+    {draft.route.legs.map((leg, i) => {
+      const end = leg.at(-1);
+      const id = draft.points[i+1].id;
+      if (!end || i === draft.route.legs.length - 1 || draft.boundaries.includes(id)) return null;
+      return <CircleMarker key={id} center={end} radius={5} interactive={false}
+        pathOptions={{ color:'#24533d', weight:2, fillColor:'white', fillOpacity:1 }}/>;
+    })}
     {draft.boundaries.map((id, i) => {
       const end = draft.points.findIndex(p => p.id === id);
       const position = draft.route.legs[end - 1]?.at(-1);
@@ -72,7 +72,7 @@ export default function StageEditor({ initial, close }: { initial: StageDraft; c
         <div className="stage-edit-actions">
           <button onClick={() => close()}><X size={15}/> Annuler</button>
           <button aria-label="Annuler la dernière limite" disabled={history.length < 2} onClick={() => {setHistory(history.slice(0,-1)); select(null); warn('');}}><Undo2 size={16}/></button>
-          <button className="stage-apply" onClick={() => close(history.length > 1 ? draft : undefined)}><Check size={16}/> Valider</button>
+          <button className="stage-apply" onClick={() => close(history.length > 1 ? draft.boundaries : undefined)}><Check size={16}/> Valider</button>
         </div>
         <div className="stage-counts" aria-label="Distances des étapes">{distances.map((d,i) => <span key={i}>
           <b style={{background:colors[i%colors.length]}}>{i+1}</b>{(d/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})} km
@@ -80,7 +80,7 @@ export default function StageEditor({ initial, close }: { initial: StageDraft; c
       </div>
       <div className="stage-edit-help">
         <strong>{moving ? `Déplacer la fin de l’étape ${draft.boundaries.indexOf(moving)+1}` : 'Modifier les étapes'}</strong>
-        <div role="status">{error || (moving ? 'Touchez le tracé au nouvel emplacement.' : 'Touchez le tracé pour le découper. Touchez ou glissez un numéro pour déplacer la limite.')}</div>
+        <div role="status">{error || (moving ? 'Choisissez un point blanc pour déplacer la limite.' : 'Touchez un point blanc pour créer une étape. Déplacez un numéro sur un point blanc pour ajuster la limite.')}</div>
         {moving && <div className="stage-edit-actions">
           <button onClick={() => {select(null); warn('');}}>Retour</button>
           <button onClick={() => apply(moving)}>Fusionner les étapes</button>

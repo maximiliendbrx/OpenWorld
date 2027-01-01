@@ -33,11 +33,21 @@ function matchesCachedKey(cache: CachedRoute): boolean {
 /** Budgets de points de géométrie conservés par parcours dans le stockage (le navigateur n'offre qu'environ 5 Mo). */
 const DRAFT_GEOMETRY_BUDGET = 40_000, SAVED_GEOMETRY_BUDGET = 15_000;
 /** Un parcours à étapes garde plus de précision : 2 500 points par étape, sans dépasser le budget du brouillon. */
-const savedBudget = (snapshot: Snapshot) => Math.min(DRAFT_GEOMETRY_BUDGET, Math.max(SAVED_GEOMETRY_BUDGET, (snapshot.boundaries.length + 1) * 2_500));
+// Fusionner des étapes ne doit pas réduire la précision d’une trace déjà enregistrée.
+const savedBudgets = new WeakMap<Route, number>();
+function savedBudget(snapshot: Snapshot) {
+  const route = snapshot.cached?.route;
+  const budget = Math.min(DRAFT_GEOMETRY_BUDGET, Math.max(SAVED_GEOMETRY_BUDGET, (snapshot.boundaries.length + 1) * 2_500));
+  if (!route) return budget;
+  const retained = Math.max(budget, savedBudgets.get(route) ?? 0);
+  savedBudgets.set(route, retained);
+  return retained;
+}
 export function normalizeSnapshot(snapshot: Snapshot): Snapshot {
   const cached = snapshot.cached;
   if (!cached) return snapshot;
   const route = cached.route.coordinates.length ? cached.route : { ...cached.route, ...joinLegs(cached.route.legs, cached.route.legElevations) };
+  savedBudgets.set(route, Math.min(DRAFT_GEOMETRY_BUDGET, route.legs.reduce((n, leg) => n + leg.length, 0)));
   return { ...snapshot, cached: { ...cached, route, key: routeKey(cached.activity, cached.points, cached.avoidFastRoads) } };
 }
 function forStorage(snapshot: Snapshot, budget: number): Snapshot {

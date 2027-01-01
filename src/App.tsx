@@ -8,7 +8,6 @@ import { importGpxFiles, type Trace } from './combine';
 import { downloadGpx } from './download';
 import RouteSheet from './RouteSheet';
 import StageEditor from './StageEditor';
-import type { StageDraft } from './stageEdit';
 import { stageRange, stageRanges, stageAfterHistory, replaceStagePoints, pointLabel } from './stages';
 import AccountPanel, { type AccountUser } from './AccountPanel';
 import { FREE_SAVED_LIMIT, SUBSCRIPTIONS_ENABLED, canSaveMore, startCheckout, type Plan } from './plan';
@@ -518,16 +517,13 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   };
   const stageMode = editingStages && selectedStage === null && fullRoute?.legDistances && !busy && !placing && !home && (!phone || mapFull);
   useEffect(() => { if (!stageMode) setEditingStages(false); }, [stageMode]);
-  const finishStages = (draft?: StageDraft) => {
+  // L’édition d’étapes ne peut changer ni les points, ni le cache de routage.
+  const finishStages = (next?: string[]) => {
     setEditingStages(false);
-    if (!draft) return;
+    if (!next || (next.length === boundaries.length && next.every((id,i) => id === boundaries[i]))) return;
     recordChange();
     userStarted.current = true;
-    const { points, boundaries, route } = draft;
-    cachedRoute.current = { key: routeKey(activity, points, avoidFastRoads), activity, points, route, avoidFastRoads };
-    setPoints(points);
-    setBoundaries(boundaries);
-    setResult({ key: routeKey(activity, points), route });
+    setBoundaries(next);
     setExported(false);
   };
   const addStage = () => {
@@ -748,7 +744,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
         <button type="button" className="map-layer" aria-label="Changer le fond de carte" title="Changer le fond de carte" onClick={() => setBaseLayer(layer => layer === 'latin' ? 'osm' : 'latin')}><span className="layer-preview"/> {baseLayer === 'latin' && !latinFailed ? 'Noms internationaux' : 'OpenStreetMap (noms locaux)'} <ChevronDown size={12}/></button>
         {(busy || error) && <div className={`route-status ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{busy && !error ? <><LoaderCircle className="spin" size={17}/> {progress && progress.total > 1 ? `Calcul en cours… ${Math.min(progress.done, progress.total)}/${progress.total} portions` : 'Recherche du meilleur chemin…'}</> : <><Info size={18}/><span>{error}</span>{points.length >= 2 && <button onClick={() => { refreshLegs.current = failedRefresh.current; setRetry(x => x + 1); }}>Réessayer</button>}</>}</div>}
         </div>
-        {!phone && <ElevationProfile route={route} onHover={setHoverPoint} onSelect={setSelectedPath} onRecalculate={() => { cachedRoute.current = null; setRetry(x => x + 1); }}/>}
+        {!phone && <ElevationProfile route={route} onHover={setHoverPoint} onSelect={setSelectedPath} onRecalculate={stageMode ? undefined : () => { cachedRoute.current = null; setRetry(x => x + 1); }}/>}
       </section>}
     </main>}
     {libraryOpen && <PointLibrary library={library} onChange={changeLibrary} activeIds={activeIds} onToggle={toggleCollection} onClose={() => { setLibraryOpen(false); setEditPoint(null); setLibraryTarget(null); }} initialCollection={libraryTarget} showToggle={!home} onPlace={id => { setPlacing(id); setLibraryOpen(false); setEditPoint(null); setHome(false); if (phone) openMapFull(); }} onFocus={focusLibrary} initialEdit={editPoint}/>}

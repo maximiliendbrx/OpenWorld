@@ -81,3 +81,17 @@ describe('parcours favoris', () => {
     expect(readSaved(storage).map(route => route.favorite ?? false)).toEqual([true, false]);
   });
 });
+
+it('ne simplifie pas un parcours déjà enregistré quand on fusionne ses étapes', () => {
+  const storage = memoryStorage();
+  const points = Array.from({length: 8}, (_, i) => ({ id: String(i), lat: 45, lng: i }));
+  const legs = points.slice(1).map((_, i) => Array.from({length: 2200}, (_, j): [number, number] => [45, i + j / 2199]));
+  const cached = { key: routeKey('gravel',points), activity:'gravel' as const, points, route: { legs, coordinates: [], distance: 500000 } };
+  const entry = { id:'test', updatedAt:'1', snapshot: { ...sample, points, boundaries:['1','2','3','4','5','6'], cached } };
+  writeSaved(storage, [entry]);
+  const saved = readSaved(storage);
+  const original = JSON.stringify(saved[0].snapshot.cached);
+  saved[0].snapshot.boundaries = [];
+  writeSaved(storage, saved);
+  expect(JSON.stringify(readSaved(storage)[0].snapshot.cached)).toBe(original);
+});
