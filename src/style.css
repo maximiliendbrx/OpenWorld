@@ -287,3 +287,21 @@ header nav button{white-space:nowrap}
 .gpx-import[open] summary svg:last-child{transform:rotate(180deg)}
 .sidebar .export-button{font-size:14px;border-radius:9px;min-height:46px}
 @media(max-width:700px){.sidebar{--side-pad:20px}.sidebar .summary{margin-top:0;padding-top:0}.sidebar .library-section{margin-bottom:0}}
+
+.stage-tabs .stage-start{display:flex;align-items:center;gap:6px;color:#24533d;font-weight:650}
+.map-panel.stage-editing :is(.stage-tabs,.map-edit-controls,.map-instruction,.map-layer,.street-button,.map-close,.map-fs-distance,.rotate-hint){display:none}
+.stage-edit-head,.stage-edit-help{position:absolute;z-index:800;background:white;border-radius:12px;box-shadow:0 3px 20px #17382729;padding:10px 12px;color:#263f34;font-size:13px}
+.stage-edit-head{top:14px;left:14px;max-width:calc(100% - 78px)}
+.stage-edit-actions,.stage-edit-actions button,.stage-counts,.stage-counts span{display:flex;align-items:center;gap:6px}
+.stage-edit-actions{justify-content:space-between}
+.stage-edit-actions button{background:#edf3ec;color:#24533d;border:0;border-radius:7px;min-height:36px;font-size:12px;font-weight:600;padding:0 10px}
+.stage-edit-actions .stage-apply{background:#24533d;color:white}
+.stage-counts{margin-top:8px;overflow-x:auto;gap:14px;padding-bottom:3px}
+.stage-counts span{white-space:nowrap;font-size:12px}
+.stage-counts b,.stage-pin-edit span{display:grid;place-items:center;color:white;border-radius:50%;width:22px;height:22px}
+.stage-pin-edit span{width:36px;height:36px;font:700 15px sans-serif;border:3px solid white;box-shadow:0 2px 10px #18382e66}
+.stage-pin-edit.selected span{outline:4px solid #efb141}
+.stage-edit-help{bottom:max(15px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 106px));line-height:1.45}
+.stage-edit-help strong{display:block;margin-bottom:3px}
+.stage-edit-help .stage-edit-actions{margin-top:8px;flex-wrap:wrap}
+@media(max-width:600px){.stage-edit-head{top:10px;left:8px;padding:8px;max-width:calc(100% - 64px)}.stage-edit-actions button{padding:0 7px}.stage-edit-help{left:8px;transform:none;width:calc(100% - 66px);font-size:12px}.stage-tabs .stage-start{padding-inline:7px}}

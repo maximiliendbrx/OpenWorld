@@ -79,7 +79,7 @@ class RoutingLimitError extends Error {}
 class PointError extends Error {}
 const abortError = () => new DOMException('Annulé', 'AbortError');
 const RAD = Math.PI / 180;
-function haversine(a: [number, number], b: [number, number]): number {
+export function haversine(a: [number, number], b: [number, number]): number {
   const dLat = (b[0] - a[0]) * RAD, dLon = (b[1] - a[1]) * RAD;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin(dLon / 2) ** 2;
   return 12_742_000 * Math.asin(Math.min(1, Math.sqrt(h)));
