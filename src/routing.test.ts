@@ -335,3 +335,60 @@ describe('clics en mode retour', () => {
     expect(editableLegs(points, legs, false)).toBe(legs);
   });
 });
+
+describe('détours entre points de passage', () => {
+  const chile = [
+    { id: '14', lat: -45.657314, lng: -72.077951 },
+    { id: '15', lat: -45.742534, lng: -72.013891 },
+    { id: '16', lat: -45.781790, lng: -71.939445 },
+  ];
+  function service(tags = 'highway=trunk surface=asphalt', offset = 0) {
+    const mock = vi.fn(async (url: string) => {
+      const params = new URL(url).searchParams;
+      const coords = params.get('lonlats')!.split('|').map(p => p.split(',').map(Number));
+      const first = coords[0][0] === chile[0].lng;
+      const direct = params.get('profile') === 'fastbike-asia-pacific';
+      const distance = direct ? (first ? 11836 : 7782) : (first ? 37287 : 15394);
+      if (direct) coords[0][0] += offset;
+      const messages = [['WayTags', 'Distance'], [direct ? tags : 'highway=tertiary', distance]];
+      return { ok: true, json: async () => ({ type: 'FeatureCollection', features: [{
+        geometry: { type: 'LineString', coordinates: coords },
+        properties: { 'track-length': distance, 'filtered ascend': direct ? 10 : 80, messages },
+      }] }) };
+    });
+    vi.stubGlobal('fetch', mock);
+    return mock;
+  }
+  it.each(['road', 'gravel'] as const)('Valle Simpson : retient les deux portions revêtues en %s', async activity => {
+    service();
+    const route = await calculateRoute(chile, activity, new AbortController().signal);
+    expect(route.legDistances).toEqual([11836, 7782]);
+    expect(route.distance).toBe(19618);
+    expect(route.legAscents).toEqual([10, 10]);
+    expect(route.coordinates).toEqual(chile.map(p => [p.lat, p.lng]));
+  });
+  it.each(['highway=motorway surface=asphalt', 'highway=trunk surface=asphalt bicycle=no',
+    'highway=trunk surface=unpaved', 'highway=trunk', 'highway=primary surface=paved motorroad=yes'])('refuse %s', async tags => {
+    service(tags);
+    expect((await calculateRoute(chile, 'road', new AbortController().signal)).distance).toBe(52681);
+  });
+  it('refuse un raccourci décalé par rapport au point de passage', async () => {
+    service(undefined, .002);
+    expect((await calculateRoute(chile, 'road', new AbortController().signal)).distance).toBe(52681);
+  });
+  it('respecte le filtre et ne recalcule que la portion demandée', async () => {
+    const fetch = service();
+    const route = await calculateRoute(chile, 'road', new AbortController().signal, undefined, true);
+    expect(route.distance).toBe(52681);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const edited = await calculateRoute(chile, 'road', new AbortController().signal, { route, points: chile, recalculate: [1] });
+    expect(edited.legDistances).toEqual([37287, 7782]);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+  it('conserve le tracé si le profil facultatif manque', async () => {
+    const fetch = service();
+    const normal = fetch.getMockImplementation()!;
+    fetch.mockImplementation(url => url.includes('asia-pacific') ? Promise.reject(new Error('Le service est indisponible')) : normal(url));
+    expect((await calculateRoute(chile, 'road', new AbortController().signal)).distance).toBe(52681);
+  });
+});

@@ -13,6 +13,8 @@ describe('routeSignature', () => {
   it('change quand le tracé calculé est mis en cache', () => {
     const cached = { key: 'k', activity: 'road' as const, points: base.points, route: { coordinates: [], legs: [], distance: 1 } };
     expect(routeSignature(base)).not.toBe(routeSignature({ ...base, cached }));
+    const recalculated = { ...cached, route: { ...cached.route, distance: 2 } };
+    expect(routeSignature({ ...base, cached })).not.toBe(routeSignature({ ...base, cached: recalculated }));
   });
 });
 

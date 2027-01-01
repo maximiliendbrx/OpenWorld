@@ -186,8 +186,28 @@ async function requestLeg(url: string, ctx: Context): Promise<any> {
   }
 }
 
-async function fetchLeaf(a: Point, b: Point, ctx: Context, alternative: number): Promise<ScoredRoute> {
-  const profile = ctx.avoidFastRoads && ctx.activity === 'road' ? 'fastbike-verylowtraffic' : profiles[ctx.activity];
+// Ce profil pénalise moins les axes « trunk », mais peut aussi emprunter une
+// autoroute. Refuser toute variante dont la voirie ne peut pas être vérifiée.
+function pavedBikeVariant(messages: unknown, length: number): boolean {
+  if (!Array.isArray(messages) || !Array.isArray(messages[0])) return false;
+  const tags = messages[0].indexOf('WayTags'), metres = messages[0].indexOf('Distance');
+  if (tags < 0 || metres < 0) return false;
+  let covered = 0;
+  for (const row of messages.slice(1)) {
+    if (!Array.isArray(row) || typeof row[tags] !== 'string') return false;
+    const distance = Number(row[metres]);
+    if (!Number.isFinite(distance) || distance < 0) return false;
+    const way = row[tags];
+    if (/(?:^|\s)(?:highway=motorway|motorroad=yes|(?:access|vehicle|bicycle)=(?:private|no|dismount|use_sidepath))/.test(way)) return false;
+    if (!/(?:^|\s)highway=(?:(?:trunk|primary|secondary|tertiary)(?:_link)?|unclassified|residential|cycleway|living_street|service)(?:\s|$)/.test(way)) return false;
+    if (!/(?:^|\s)surface=(?:paved|asphalt|concrete|concrete:plates)(?:\s|$)/.test(way)) return false;
+    covered += distance;
+  }
+  return covered > 0 && Math.abs(covered - length) <= Math.max(5, length * 0.01);
+}
+
+async function fetchLeaf(a: Point, b: Point, ctx: Context, alternative: number, direct = false): Promise<ScoredRoute> {
+  const profile = direct ? 'fastbike-asia-pacific' : ctx.avoidFastRoads && ctx.activity === 'road' ? 'fastbike-verylowtraffic' : profiles[ctx.activity];
   const params = new URLSearchParams({ lonlats: `${a.lng},${a.lat}|${b.lng},${b.lat}`, profile, alternativeidx: String(alternative), format: 'geojson' });
   const data = await requestLeg(`${endpoint}?${params}`, ctx);
   const route = data.features?.[0];
@@ -202,6 +222,7 @@ async function fetchLeaf(a: Point, b: Point, ctx: Context, alternative: number):
   const ascent = rawAscent !== null && rawAscent !== undefined && rawAscent !== '' ? Number(rawAscent) : NaN;
   const majorRoadMetres = ctx.avoidFastRoads ? majorRoadDistance(route.properties?.messages) : undefined;
   if (!Array.isArray(coordinates) || coordinates.length < 2 || !coordinates.every(c => Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90) || !Number.isFinite(distance) || distance < 0) throw new Error('Le service a renvoyé un itinéraire invalide.');
+  if (direct && !pavedBikeVariant(route.properties?.messages, distance)) throw new PointError('Variante non retenue.');
   const path: [number, number][] = coordinates.map(c => [c[1], c[0]]);
   const altitudes = coordinates.map(c => Number.isFinite(c[2]) ? Math.round(c[2] * 10) / 10 : null) as (number | null)[];
   return {
@@ -238,9 +259,34 @@ function joinHalves(left: ScoredRoute, right: ScoredRoute): ScoredRoute {
 }
 
 const cell = (p: Point) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`;
-/** Calcule une portion ; si elle est trop longue pour le service, la coupe récursivement en deux. */
+async function reduceDetour(a: Point, b: Point, ctx: Context, base: ScoredRoute, length: number): Promise<ScoredRoute> {
+  if (ctx.signal.aborted) throw abortError();
+  if (ctx.activity === 'mtb' || ctx.avoidFastRoads || b.closesLoop || length > routingTuning.alternativesMaxMetres ||
+      base.distance < Math.max(length * 1.55, length + 1000)) return base;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (ctx.signal.aborted) throw abortError();
+  ctx.signal.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, 8000);
+  try {
+    const candidate = await fetchLeaf(a, b, { ...ctx, signal: controller.signal }, 0, true);
+    // Garder les mêmes raccords aux points de passage, même sur des routes parallèles.
+    if (candidate.distance > base.distance * 0.8 || candidate.distance < length * 0.95 ||
+        haversine(candidate.coordinates[0], base.coordinates[0]) > 5 ||
+        haversine(candidate.coordinates.at(-1)!, base.coordinates.at(-1)!) > 5) return base;
+    return candidate;
+  } catch {
+    if (ctx.signal.aborted) throw abortError();
+    return base;
+  } finally {
+    clearTimeout(timer);
+    ctx.signal.removeEventListener('abort', cancel);
+  }
+}
+
+/** Calcule une portion et la découpe si le service ne peut pas la traiter en une fois. */
 async function solve(a: Point, b: Point, ctx: Context, alternative = 0, depth = 0): Promise<ScoredRoute> {
-  const key = `${endpoint}|${ctx.activity}|${ctx.avoidFastRoads ? 'v' : 'n'}|${alternative}|${cell(a)}|${cell(b)}`;
+  const key = `${endpoint}|${ctx.activity}|${b.closesLoop ? 'loop' : 'leg'}|${ctx.avoidFastRoads ? 'v' : 'n'}|${alternative}|${cell(a)}|${cell(b)}`;
   const known = memo.get(key);
   if (known) { ctx.tick(); return known; }
   const length = haversine([a.lat, a.lng], [b.lat, b.lng]);
@@ -265,6 +311,7 @@ async function solve(a: Point, b: Point, ctx: Context, alternative = 0, depth = 
     }
     if (!result) throw lastError ?? new Error(serviceMessage('découpage impossible'));
   }
+  if (alternative === 0) result = await reduceDetour(a, b, ctx, result, length);
   remember(key, result);
   return result;
 }
@@ -314,7 +361,7 @@ export function assembleRoute(results: Route[]): Route {
 
 const emptyLeg = (): Route => ({ coordinates: [], legs: [[]], distance: 0, legAscents: [0], legElevations: [[]], legMajorRoadMetres: [0] });
 /** Calcule un parcours de n'importe quelle longueur et avec des centaines de points ; coordinates returned are [latitude, longitude]. */
-export async function calculateRoute(points: Point[], activity: Activity, signal: AbortSignal, previous?: { points: Point[]; route: Route }, avoidFastRoads = false, onProgress?: (done: number, total: number) => void): Promise<Route> {
+export async function calculateRoute(points: Point[], activity: Activity, signal: AbortSignal, previous?: { points: Point[]; route: Route; recalculate?: number[] }, avoidFastRoads = false, onProgress?: (done: number, total: number) => void): Promise<Route> {
   const total = points.length - 1;
   const results: Route[] = new Array(Math.max(0, total));
   const inner = new AbortController();
@@ -347,7 +394,7 @@ export async function calculateRoute(points: Point[], activity: Activity, signal
           const oldIndex = previous ? reusable(a, b) : -1;
           const leg = oldIndex >= 0 ? previous?.route.legs[oldIndex] : undefined;
           const length = oldIndex >= 0 ? previous?.route.legDistances?.[oldIndex] : undefined;
-          if (leg && length !== undefined) results[index] = { coordinates: leg, legs: [leg], distance: length, legAscents: [previous?.route.legAscents?.[oldIndex] ?? null], legElevations: previous?.route.legElevations ? [previous.route.legElevations[oldIndex]] : undefined, legMajorRoadMetres: [previous?.route.legMajorRoadMetres?.[oldIndex] ?? null] };
+          if (leg && length !== undefined && !previous?.recalculate?.includes(oldIndex)) results[index] = { coordinates: leg, legs: [leg], distance: length, legAscents: [previous?.route.legAscents?.[oldIndex] ?? null], legElevations: previous?.route.legElevations ? [previous.route.legElevations[oldIndex]] : undefined, legMajorRoadMetres: [previous?.route.legMajorRoadMetres?.[oldIndex] ?? null] };
           else results[index] = avoidFastRoads || b.closesLoop ? await calculatePreferredLeg(a, b, ctx) : await solve(a, b, ctx);
         }
         done++; report();
