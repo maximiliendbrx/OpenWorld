@@ -5,7 +5,7 @@ import { FREE_SAVED_LIMIT, SUBSCRIPTIONS_ENABLED, type Plan } from './plan';
 
 export type AccountUser = { email: string; name: string; createdAt?: string };
 
-export default function AccountPanel({ user, plan, savedCount, onClose, onDelete }: { user: AccountUser; plan: Plan; savedCount: number; onClose: () => void; onDelete: () => void }) {
+export default function AccountPanel({ protectedAccount, user, plan, savedCount, onClose, onDelete }: { protectedAccount: boolean; user: AccountUser; plan: Plan; savedCount: number; onClose: () => void; onDelete: () => void }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [message, setMessage] = useState('');
@@ -34,6 +34,7 @@ export default function AccountPanel({ user, plan, savedCount, onClose, onDelete
       <div><dt>Adresse e-mail</dt><dd>{user.email}</dd></div>
       {since && <div><dt>Membre depuis</dt><dd>{since}</dd></div>}
       {SUBSCRIPTIONS_ENABLED ? <div><dt>Offre</dt><dd>{plan === 'pro' ? 'Pro — parcours illimités' : `Gratuite — ${savedCount}/${FREE_SAVED_LIMIT} parcours enregistrés`}</dd></div> : <div><dt>Parcours enregistrés</dt><dd>{savedCount}</dd></div>}
+      {!SUBSCRIPTIONS_ENABLED && plan === 'pro' && <div><dt>Accès</dt><dd>Pro</dd></div>}
     </dl>
     <h3>Changer le mot de passe</h3>
     <form onSubmit={changePassword}>
@@ -44,9 +45,9 @@ export default function AccountPanel({ user, plan, savedCount, onClose, onDelete
       {message && <p className={ok ? 'auth-notice' : 'auth-error'} role={ok ? 'status' : 'alert'}>{message}</p>}
       <button type="submit" className="import-button" disabled={busy}>{busy ? 'Veuillez patienter…' : 'Enregistrer le mot de passe'}</button>
     </form>
-    <h3>Supprimer mon compte</h3>
+    {protectedAccount ? <p>Compte protégé. Le rôle d’administration doit être retiré avant toute suppression.</p> : <><h3>Supprimer mon compte</h3>
     <p>Supprime définitivement votre compte et tous vos parcours enregistrés. Téléchargez vos sauvegardes avant (Mes parcours créés).</p>
-    <button type="button" className="danger-button" onClick={onDelete}>Supprimer mon compte</button>
+    <button type="button" className="danger-button" onClick={onDelete}>Supprimer mon compte</button></>}
     <LegalLinks/>
   </div></div>;
 }

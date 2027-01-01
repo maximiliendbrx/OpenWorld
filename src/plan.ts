@@ -14,13 +14,9 @@ export function canSaveMore(plan: Plan, savedCount: number, isNew: boolean, subs
 }
 
 export async function loadPlan(userId: string): Promise<Plan> {
-  if (!SUBSCRIPTIONS_ENABLED) return 'free';
   try {
-    const { data, error } = await supabase.from('openworld_subscriptions').select('plan,status,current_period_end').eq('user_id', userId).maybeSingle();
-    if (error || !data) return 'free';
-    const active = data.status === 'active' || data.status === 'trialing';
-    const valid = !data.current_period_end || new Date(data.current_period_end).getTime() > Date.now();
-    return data.plan === 'pro' && active && valid ? 'pro' : 'free';
+    const { data, error } = await supabase.rpc('openworld_is_pro', { uid: userId });
+    return !error && data === true ? 'pro' : 'free';
   } catch { return 'free'; }
 }
 

@@ -99,3 +99,17 @@ Le brouillon et les sauvegardes sont stockés dans Supabase et mis en cache dans
 - `src/style.css` : interface responsive.
 - `src/routing.test.ts` : tests des erreurs, coordonnées et export.
 - `.github/workflows/deploy.yml` : intégration et déploiement continus.
+
+### Administration HorizonsGPX
+
+Sur une nouvelle instance, appliquer `supabase/dashboard.sql` une seule fois après les scripts du service public, des messages et de la bibliothèque. Dans l’éditeur SQL privé, vérifier l’UUID du compte confirmé puis exécuter une seule fois en remplaçant le paramètre UUID.
+
+```sql
+insert into hgp_private.staff(member,privilege)
+select id,'owner' from auth.users
+where id='<UUID>'::uuid and email_confirmed_at is not null and deleted_at is null;
+```
+
+Activer l’inscription et la vérification des facteurs TOTP dans Supabase Auth. Depuis le menu du compte, ouvrir **Administration**, associer l’application d’authentification puis valider le code. En cas de perte du téléphone, réinitialiser le facteur dans Supabase Auth après vérification d’identité. Les comptes protégés ne peuvent pas être supprimés depuis le site.
+
+Le propriétaire peut promouvoir un membre confirmé depuis **Utilisateurs** et révoquer ses droits depuis **Équipe**. Les droits de publication dans la bibliothèque restent indépendants. Les offres Pro ne modifient aucune donnée Stripe. Le journal couvre les mutations de la base par le dashboard. Les demandes de réinitialisation passent directement par Supabase Auth. Les captures restent dans les e-mails de support. Le suivi des abonnements commence avec l’état disponible lors de la migration.

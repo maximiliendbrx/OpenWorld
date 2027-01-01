@@ -119,11 +119,13 @@ Les comptes et les parcours des utilisateurs sont stockés par Supabase, dans de
 <tr><td>Prénom, nom, adresse e-mail, mot de passe (stocké chiffré, jamais lisible)</td><td>Création et gestion du compte, connexion, envoi des e-mails de confirmation et de réinitialisation</td><td>Exécution du contrat</td></tr>
 <tr><td>Parcours : points, tracés, étapes, réglages, brouillon, fichiers GPX importés ; listes de points (fichiers KMZ importés ou créés, noms et notes)</td><td>Calcul, sauvegarde et synchronisation de vos parcours et de vos points</td><td>Exécution du contrat</td></tr>
 <tr data-if="proOuvert"><td>Offre souscrite, statut et dates d'abonnement, identifiant client Stripe</td><td>Gestion de l'offre Pro, facturation</td><td>Exécution du contrat ; obligation légale (comptabilité)</td></tr>
+<tr><td>Rôles, historique des accès Pro, statistiques de parcours, dernière connexion et journal des actions administratives</td><td>Gestion des accès, assistance, suivi de l’utilisation et sécurité des comptes</td><td>Intérêt légitime</td></tr>
 <tr><td>Données techniques (adresse IP, journaux de connexion)</td><td>Sécurité, prévention des abus, bon fonctionnement</td><td>Intérêt légitime</td></tr>
 <tr><td>Messages envoyés depuis le Site (texte, prénom, nom et adresse e-mail du compte, adresse de la page, type de navigateur, capture facultative de la partie visible du Site pour les signalements techniques) et échanges par e-mail avec le support</td><td>Répondre à vos demandes, corriger et améliorer le service</td><td>Intérêt légitime / exécution du contrat</td></tr>
 </table>
 <p>Les coordonnées de géolocalisation de votre appareil, si vous l'autorisez, servent uniquement à centrer la carte dans votre navigateur ; elles ne sont pas enregistrées sur nos serveurs. Aucune donnée n'est vendue, aucune publicité n'est affichée et aucune décision automatisée produisant des effets juridiques n'est prise à votre égard.</p>
 <h3>Destinataires et sous-traitants</h3>
+<p>Les administrateurs habilités, protégés par une double authentification, peuvent consulter les informations de compte, les messages de support, les accès offerts et les statistiques individuelles (nombre de parcours, distance cumulée, nombre de points clés) pour gérer le service. Le tableau de bord ne donne pas accès aux tracés privés.</p>
 <table>
 <tr><th>Service</th><th>Rôle</th><th>Données concernées</th></tr>
 <tr><td>Supabase (base de données et authentification, région UE — Irlande)</td><td>Hébergement des comptes, des parcours, des listes de points et des messages envoyés depuis le Site</td><td>Compte, parcours, listes de points, messages<span data-if="proOuvert">, abonnement</span></td></tr>
