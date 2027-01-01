@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, CircleMarker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { Bug, Lightbulb, Flag, Mountain, ArrowUpRight, Download, Upload, Plus, X, Undo2, Redo2, RotateCcw, Trash2, LocateFixed, Expand, MapPin, ChevronDown, ArrowDown, LoaderCircle, Check, Info, PersonStanding, Save, FolderOpen, Pencil, CornerUpLeft } from 'lucide-react';
+import { Bug, Lightbulb, Flag, Mountain, ArrowUpRight, Download, Upload, Plus, X, Undo2, Redo2, RotateCcw, Trash2, LocateFixed, Expand, MapPin, ChevronDown, ChevronRight, ArrowDown, LoaderCircle, Check, Info, PersonStanding, Save, FolderOpen, Pencil, CornerUpLeft } from 'lucide-react';
 import { adjacentLegs, recalculateAroundPoint, calculateRoute, continuousSegments, editableLegs, routeSections, createGpx, routeKey, MAX_POINTS, type Activity, type Point, type Route } from './routing';
 import { calculateAscent } from './elevation';
 import { importGpxFiles, type Trace } from './combine';
@@ -19,7 +19,7 @@ import { visitedPoints, MAX_MANDATORY, type MandatoryPoint } from './kmz';
 import PointLibrary from './PointLibrary';
 import { poiIcon } from './poiIcon';
 import { DEFAULT_ICON, readLibrary, writeLibrary, MAX_COLLECTIONS, MAX_LIBRARY_POINTS, MAX_COLLECTION_POINTS, type Collection, type LibraryPoint, LIBRARY_KEY } from './library';
-import NewRouteModal, { ActivityIcon } from './NewRouteModal';
+import NewRouteModal from './NewRouteModal';
 import HomeScreen from './HomeScreen';
 import { clearBrowserStatePrefix, useBrowserState } from './browserHistory';
 import { FOLDERS_KEY, readFolders, writeFolders, putItem, type FolderArea, type FolderRecord } from './folders';
@@ -182,12 +182,10 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [fit, setFit] = useState(initialDraft?.points.length ? 1 : 0);
   const [locate, setLocate] = useState(0);
-  const [insertAfter, setInsertAfter] = useState<string | null>(null);
   // Mode retour : un clic sur le retour (orange) y insère un point ; ailleurs, même sur l'aller, il prolonge le parcours.
   const [returnMode, setReturnMode] = useState(false);
   const [help, setHelp] = useBrowserState('modal.help', false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [pointsOpen, setPointsOpen] = useState(false);
   const [zoom, setZoom] = useState(13);
   const [latinFailed, setLatinFailed] = useState(false);
   // Fond par défaut : noms de villes en alphabet latin (ex. « Tokyo » et non « 東京 ») ; l'autre fond affiche les noms locaux.
@@ -327,16 +325,16 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   }, [storage]);
   /** Avant d’afficher un autre parcours : aucune localisation ou position en attente ne doit déplacer la carte à sa place. */
   const forgetMapRequests = () => { setInitialPosition(null); setLocate(0); setFocusTarget(null); };
-  const createRoute = (newName: string, newActivity: Activity, place: { lat: number; lng: number }) => {
+  const createRoute = (newName: string, place: { lat: number; lng: number }) => {
     if (!leaveCurrent()) return;
     const point = makePoint(place.lat, place.lng);
-    const newSnapshot: Snapshot = { version: 1, name: newName, activity: newActivity, points: [point], boundaries: [], cached: null, savedId: null, avoidFastRoads: false };
+    const newSnapshot: Snapshot = { version: 1, name: newName, activity: 'road', points: [point], boundaries: [], cached: null, savedId: null, avoidFastRoads: false };
     try { writeDraft(storage, newSnapshot); }
     catch { setStorageMessage('Impossible de créer le brouillon. Vérifie le stockage de ton navigateur.'); setNewRouteOpen(false); return; }
     latestSnapshot.current = newSnapshot;
     cachedRoute.current = null; history.current = []; redoHistory.current = []; userStarted.current = true;
-    setPoints([point]); setBoundaries([]); setMandatory([]); setActiveIds([]); setSelectedStage(null); setInsertAfter(null); setReturnMode(false); setSavedId(null); forgetMapRequests();
-    setName(newName); setActivity(newActivity); setAvoidFastRoads(false); setInitialPosition([place.lat, place.lng]);
+    setPoints([point]); setBoundaries([]); setMandatory([]); setActiveIds([]); setSelectedStage(null);  setReturnMode(false); setSavedId(null); forgetMapRequests();
+    setName(newName); setActivity('road'); setAvoidFastRoads(false); setInitialPosition([place.lat, place.lng]);
     setResult(null); setElevation(null); setBusy(false); setError(''); setExported(false); setStreetView(false);
     setSavedMessage(''); setStorageMessage(''); setNewRouteOpen(false); setScreen(previous => ({ ...previous, view: 'editor', editorId: null })); setAutoState('idle');
   };
@@ -375,7 +373,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     const s = entry.snapshot;
     baselineSignature.current = routeSignature(s);
     cachedRoute.current = s.cached; history.current = []; redoHistory.current = []; userStarted.current = true;
-    setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null); setInsertAfter(null); setSavedOpen(false); setError(''); forgetMapRequests(); setFit(x => x + 1); setSavedMessage(''); setScreen(previous => ({ ...previous, view: 'editor', editorId: entry.id })); setAutoState('idle');
+    setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null);  setSavedOpen(false); setError(''); forgetMapRequests(); setFit(x => x + 1); setSavedMessage(''); setScreen(previous => ({ ...previous, view: 'editor', editorId: entry.id })); setAutoState('idle');
   };
   const lastSavedId = useRef(savedId);
   useEffect(() => {
@@ -391,7 +389,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     if (!entry) { setScreen(previous => ({ ...previous, view: 'home' })); return; }
     const s = entry.snapshot; baselineSignature.current = routeSignature(s);
     cachedRoute.current = s.cached; history.current = []; redoHistory.current = []; userStarted.current = true;
-    setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null); setInsertAfter(null); setError(''); forgetMapRequests(); setFit(x => x + 1);
+    setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(entry.id); setSelectedStage(null);  setError(''); forgetMapRequests(); setFit(x => x + 1);
   }, [navigation]);
   const switchFavorite = (entry: SavedRoute) => {
     const next = toggleFavorite(savedRoutes, entry.id);
@@ -408,7 +406,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
       if (savedId === entry.id) {
         history.current = []; redoHistory.current = []; cachedRoute.current = null; userStarted.current = true;
         latestSnapshot.current = { ...latestSnapshot.current, points: [], boundaries: [], mandatory: undefined, collections: undefined, cached: null, savedId: null };
-        setPoints([]); setBoundaries([]); setMandatory([]); setActiveIds([]); setSavedId(null); setSelectedStage(null); setInsertAfter(null); setReturnMode(false);
+        setPoints([]); setBoundaries([]); setMandatory([]); setActiveIds([]); setSavedId(null); setSelectedStage(null);  setReturnMode(false);
       }
     }
     catch { setSavedMessage('Suppression impossible : stockage du navigateur indisponible.'); }
@@ -431,7 +429,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
       if (backup.draft) {
         const s = backup.draft;
         cachedRoute.current = s.cached; history.current = []; redoHistory.current = []; userStarted.current = Boolean(s.points.length);
-        setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(s.savedId ?? null); setSelectedStage(null); setInsertAfter(null); setError(''); forgetMapRequests(); setFit(x => x + 1);
+        setReturnMode(false); setPoints(s.points); setBoundaries(s.boundaries); setMandatory(s.mandatory ?? []); setActiveIds(s.collections ?? []); setActivity(s.activity); setAvoidFastRoads(s.avoidFastRoads ?? false); setName(s.name); setSavedId(s.savedId ?? null); setSelectedStage(null);  setError(''); forgetMapRequests(); setFit(x => x + 1);
       }
       setSavedMessage('Sauvegarde restaurée ; synchronisation en cours.');
     } catch (e) { setSavedMessage(e instanceof Error ? e.message : 'Impossible de lire la sauvegarde.'); }
@@ -473,7 +471,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     cachedRoute.current = entry.cached;
     userStarted.current = true;
     if (entry.points === allPoints) setRetry(x => x + 1);
-    setPoints(entry.points); setBoundaries(entry.boundaries); setSelectedStage(stage => stageAfterHistory(stage, entry.boundaries.length)); setInsertAfter(null); setError('');
+    setPoints(entry.points); setBoundaries(entry.boundaries); setSelectedStage(stage => stageAfterHistory(stage, entry.boundaries.length));  setError('');
   };
   const undo = () => restoreHistory(history.current, redoHistory.current);
   const redo = () => restoreHistory(redoHistory.current, history.current);
@@ -513,7 +511,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     if (allPoints.length >= MAX_POINTS) { setError(`Limite de ${MAX_POINTS} points atteinte pour ce parcours.`); return; }
     recordChange(); userStarted.current = true;
     setPoints([...allPoints, { ...makePoint(first.lat, first.lng, returnMode), closesLoop: true }]);
-    setSelectedStage(null); setInsertAfter(null); setError(''); setExported(false);
+    setSelectedStage(null);  setError(''); setExported(false);
   };
   const addStage = () => {
     const lastStart = stageRange(allPoints, boundaries, boundaries.length).start;
@@ -521,7 +519,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     recordChange();
     setBoundaries([...boundaries, allPoints[allPoints.length - 1].id]);
     setSelectedStage(boundaries.length + 1);
-    setInsertAfter(null);
+
   };
   useEffect(() => {
     let active = true;
@@ -536,12 +534,12 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     return () => { active = false; };
   }, []);
   // Un point inséré au milieu garde la couleur de la portion qu'il coupe ; en mode retour, un ajout est un retour.
-  const returnsAt = (following: Point | undefined) => (returnMode && !insertAfter) || following?.isReturn;
+  const returnsAt = (following: Point | undefined) => returnMode || following?.isReturn;
   const add = (lat: number, lng: number) => {
     if (placing) { placeLibraryPoint(placing, lat, lng); return; }
     if (allPoints.length >= MAX_POINTS) { setError(`Limite de ${MAX_POINTS} points atteinte pour ce parcours.`); return; }
-    const next = [...points]; const index = insertAfter ? next.findIndex(p => p.id === insertAfter) + 1 : selectedStage !== null && selectedStage < boundaries.length ? next.length - 1 : next.length;
-    next.splice(index, 0, makePoint(lat, lng, returnsAt(next[index]))); change(next); setInsertAfter(null);
+    const next = [...points]; const index = selectedStage !== null && selectedStage < boundaries.length ? next.length - 1 : next.length;
+    next.splice(index, 0, makePoint(lat, lng, returnsAt(next[index]))); change(next);
   };
   const addCheckpoint = (afterIndex: number, lat: number, lng: number) => {
     if (streetView) { openStreetView(lat, lng); return; }
@@ -549,7 +547,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     const next = [...points];
     next.splice(afterIndex + 1, 0, makePoint(lat, lng, next[afterIndex + 1]?.isReturn));
     change(next);
-    setInsertAfter(null);
+
   };
   const visited = useMemo(() => visitedPoints(fullRoute?.coordinates ?? [], mandatory), [fullRoute, mandatory]);
   const visitedCount = visited.filter(Boolean).length;
@@ -582,9 +580,9 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     if (!remaining.length) { setError('Tous les points de cette collection sont déjà sur le parcours.'); return; }
     if (room <= 0) { setError(`Limite de ${MAX_POINTS} points atteinte pour ce parcours.`); return; }
     const next = [...points];
-    const index = insertAfter ? next.findIndex(p => p.id === insertAfter) + 1 : selectedStage !== null && selectedStage < boundaries.length ? next.length - 1 : next.length;
+    const index = selectedStage !== null && selectedStage < boundaries.length ? next.length - 1 : next.length;
     const isReturn = returnsAt(next[index]);
-    next.splice(index, 0, ...remaining.slice(0, room).map(m => makePoint(m.lat, m.lng, isReturn))); change(next); setInsertAfter(null);
+    next.splice(index, 0, ...remaining.slice(0, room).map(m => makePoint(m.lat, m.lng, isReturn))); change(next);
     if (remaining.length > room) setError(`Limite de ${MAX_POINTS} points atteinte : seuls les ${room} premiers points ont été ajoutés.`);
   };
   const addRemainingMandatory = () => {
@@ -593,10 +591,10 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     if (!remaining.length) { setError('Tous les points obligatoires sont déjà sur le parcours.'); return; }
     if (room <= 0) { setError(`Limite de ${MAX_POINTS} points atteinte pour ce parcours.`); return; }
     const next = [...points];
-    const index = insertAfter ? next.findIndex(p => p.id === insertAfter) + 1 : selectedStage !== null && selectedStage < boundaries.length ? next.length - 1 : next.length;
+    const index = selectedStage !== null && selectedStage < boundaries.length ? next.length - 1 : next.length;
     const isReturn = returnsAt(next[index]);
     const toAdd = remaining.slice(0, room).map(m => makePoint(m.lat, m.lng, isReturn));
-    next.splice(index, 0, ...toAdd); change(next); setInsertAfter(null);
+    next.splice(index, 0, ...toAdd); change(next);
     if (remaining.length > room) setError(`Limite de ${MAX_POINTS} points atteinte : seuls les ${room} premiers points ont été ajoutés.`);
   };
   const removeMandatory = () => {
@@ -656,7 +654,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const showImported = (trace: Trace) => {
     userStarted.current = true; forgetMapRequests();
     cachedRoute.current = { key: routeKey(activity, trace.points, avoidFastRoads), activity, avoidFastRoads, points: trace.points, route: trace.route };
-    setPoints(trace.points); setBoundaries(trace.boundaries); setSelectedStage(null); setInsertAfter(null); setReturnMode(false); setResult({ key: routeKey(activity, trace.points), route: trace.route }); setError(''); setExported(false); setBusy(false); setFit(x => x + 1);
+    setPoints(trace.points); setBoundaries(trace.boundaries); setSelectedStage(null);  setReturnMode(false); setResult({ key: routeKey(activity, trace.points), route: trace.route }); setError(''); setExported(false); setBusy(false); setFit(x => x + 1);
   };
   /** Ouvre un nouveau parcours ; plusieurs fichiers deviennent ses étapes. */
   const loadGpx = async (files: File[]) => {
@@ -688,36 +686,48 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
   const sheetEntry = view === 'sheet' ? savedRoutes.find(entry => entry.id === sheetId) ?? null : null;
   return <div className="app">
     <header><a className="brand" href="./" onClick={e => { e.preventDefault(); goHome(); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={view === 'home' || view === 'sheet' ? 'nav-link nav-current' : 'nav-link'} onClick={() => goHome()}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button className={view === 'catalog' ? 'nav-link nav-current' : 'nav-link'} onClick={openCatalog}>Bibliothèque publique</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" className="menu-phone" onClick={() => { setMenuOpen(false); openCatalog(); }}>Bibliothèque publique</button><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button><button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); saveCurrent(); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
-    {view === 'catalog' ? <CatalogScreen userId={userId} saved={savedRoutes} library={library} onHome={goHome} onEditRoute={source => openSaved(copyFromCatalog(source))} onEditList={copyListFromCatalog}/> : sheetEntry ? <RouteSheet key={sheetEntry.id} entry={sheetEntry} onBack={goHome} onEdit={() => openSaved(sheetEntry)}/> : home ? <HomeScreen folders={folders} onCreateFolder={createFolder} onDeleteFolder={deleteFolder} onMove={movePersonalItem} firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, activity, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSheet} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
+    {view === 'catalog' ? <CatalogScreen userId={userId} saved={savedRoutes} library={library} onHome={goHome} onEditRoute={source => openSaved(copyFromCatalog(source))} onEditList={copyListFromCatalog}/> : sheetEntry ? <RouteSheet key={sheetEntry.id} entry={sheetEntry} onBack={goHome} onEdit={() => openSaved(sheetEntry)}/> : home ? <HomeScreen folders={folders} onCreateFolder={createFolder} onDeleteFolder={deleteFolder} onMove={movePersonalItem} firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSheet} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
       <aside className="sidebar">
-        <div className="intro"><label className="name-label" htmlFor="route-name">Nom du parcours</label><input id="route-name" className="route-name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
-          <div className="route-stats" aria-live="polite"><div className="stat-card"><span>{selectedStage === null ? 'Distance totale' : `Distance étape ${selectedStage + 1}`}</span><strong>{route ? (route.distance / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'} <small>km</small></strong></div><div className="stat-card"><span>Dénivelé positif</span><strong>{route && elevation?.route === route && elevation.ascent !== null ? `+${elevation.ascent.toLocaleString('fr-FR')}` : '—'} <small>m</small></strong><small>{route && elevation?.route === route && elevation.failed ? 'Altitude indisponible' : route && (elevation?.route !== route || elevation.ascent === null) ? 'Calcul…' : route ? 'Estimation' : 'En attente'}</small></div></div>
+        <div className="intro">
+          <div className="route-heading">
+            <label className="name-label" htmlFor="route-name">Nom du parcours</label>
+            {autoState !== 'error' && !storageMessage && <small role="status">{syncStatus === 'saving' ? 'Synchronisation…' : syncStatus !== 'synced' ? 'Hors connexion' : savedId ? 'Sauvegarde auto' : 'Brouillon auto'}</small>}
+          </div>
+          <input id="route-name" className="route-name" value={name} maxLength={100} onChange={e => setName(e.target.value)}/>
+          {syncStatus !== 'synced' && syncStatus !== 'saving' && <p className="storage-warning">Modifications conservées sur cet appareil en attendant la synchronisation.</p>}
+          {storageMessage && <p className="storage-warning" role="alert">{storageMessage}</p>}{autoState === 'error' && !storageMessage && <p className="storage-warning" role="alert">Parcours non enregistré : le stockage de ce navigateur est indisponible ou plein.</p>}{savedMessage && <p className="storage-notice" role="status">{savedMessage}</p>}
+          <div className="route-stats" aria-live="polite"><div className="stat-card"><span>{selectedStage === null ? 'Distance totale' : `Distance étape ${selectedStage + 1}`}</span><strong>{route ? (route.distance / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'} <small>km</small></strong></div><div className="stat-card"><span>Dénivelé positif</span><strong>{route && elevation?.route === route && elevation.ascent !== null ? `+${elevation.ascent.toLocaleString('fr-FR')}` : '—'} <small>m</small></strong><small>{route && elevation?.route === route && elevation.failed ? 'Altitude indisponible' : route && (elevation?.route !== route || elevation.ascent === null) ? 'Calcul…' : ''}</small></div></div>
         </div>
         <section className="planner">
-          <div className="activity-label">Type de vélo</div><div className="current-activity"><ActivityIcon activity={activity}/><span>{activity === 'road' ? 'Route' : activity === 'gravel' ? 'Gravel' : 'VTT'}</span></div>
-          <label className="road-filter"><input type="checkbox" checked={avoidFastRoads} onChange={e => { redoHistory.current = []; setAvoidFastRoads(e.target.checked); }}/><span><strong>Éviter les routes rapides</strong><small>S’applique aux prochaines portions créées ou modifiées. Certaines routes rapides peuvent rester nécessaires.</small></span></label>
+          <label className="road-filter"><input type="checkbox" checked={avoidFastRoads} onChange={e => { redoHistory.current = []; setAvoidFastRoads(e.target.checked); }}/><span><strong>Éviter les routes rapides</strong><small>Pour les portions ajoutées ou modifiées.</small></span></label>
           {avoidFastRoads && route && <p className="road-filter-result" role="status">{route.legMajorRoadMetres?.length === route.legs.length && route.legMajorRoadMetres.every((value): value is number => value !== null) ? `${Math.round(route.legMajorRoadMetres.reduce((sum, value) => sum + value, 0)).toLocaleString('fr-FR')} m de routes rapides ou grands axes détectés.` : 'Certaines portions n’ont pas été analysées : le total des routes rapides est inconnu.'}</p>}
-          <div className="points-heading"><h2><button type="button" className="points-toggle" aria-expanded={pointsOpen} aria-controls="points-body" onClick={() => setPointsOpen(open => !open)}>Points de passage <span>{points.length.toString().padStart(2, '0')}</span><ChevronDown className="points-chevron" size={16}/></button></h2></div>
-          <div id="points-body" className={`points-body${pointsOpen ? ' open' : ''}`}>{points.length === 0 ? <div className="empty-points"><div className="point-line"><span className="point-circle start"/><div><strong>Votre point de départ</strong><small>{phone ? 'Touchez « Éditer mon tracé » pour commencer' : 'Cliquez sur la carte pour commencer'}</small></div></div><div className="point-line muted"><span className="point-circle"/><div><strong>Et ensuite, où allez-vous ?</strong><small>Ajoutez votre prochaine étape</small></div></div></div> : <ol className="point-list">{points.map((p, i) => <li key={p.id}><span className={`number ${i === 0 ? 'start' : ''}`}>{i + 1}</span><div><strong>{pointLabel(p, i, points.length, boundaries, allPoints)}</strong><small>{p.lat.toFixed(5)}, {p.lng.toFixed(5)}</small></div><button className="icon-button" title="Insérer un point après" disabled={boundaries.includes(p.id)} aria-label={`Insérer après le point ${i + 1}`} onClick={() => { setInsertAfter(p.id); if (phone) openMapFull(); }}><Plus size={16}/></button><button className="icon-button" disabled={boundaries.includes(p.id) || p.startsNewStage} title={boundaries.includes(p.id) || p.startsNewStage ? "Déplacez ce point pour ajuster l’étape" : "Supprimer ce point"} aria-label={`Supprimer le point ${i + 1}`} onClick={() => { change(points.filter(x => x.id !== p.id)); setInsertAfter(null); }}><X size={16}/></button></li>)}</ol>}</div>
-          <div className="point-tip"><MapPin size={15}/><span>{phone && !insertAfter ? 'Touchez « Éditer mon tracé » pour ajouter ou déplacer des points.' : insertAfter ? 'Cliquez sur la carte pour insérer un checkpoint.' : returnMode ? 'Mode retour : cliquez sur le trait orange pour le modifier ; ailleurs, même sur l’aller, le parcours se prolonge.' : route ? 'Cliquez directement sur le tracé pour ajouter un checkpoint.' : 'Cliquez sur la carte pour ajouter un point.'}</span>{insertAfter && <button className="icon-button" aria-label="Annuler l’insertion" onClick={() => setInsertAfter(null)}><X size={14}/></button>}</div>
-          {allPoints.length > 0 && <button className="clear-button" onClick={() => { recordChange(); userStarted.current = true; setPoints([]); setBoundaries([]); setSavedId(null); setSavedMessage(''); setSelectedStage(null); setInsertAfter(null); setReturnMode(false); }}><Trash2 size={13}/> Effacer le parcours</button>}
         </section>
-        <section className="library-section" aria-label="Mes points clés"><div className="library-head"><span>📍 Mes points clés</span><button onClick={() => setLibraryOpen(true)}>{library.length ? 'Ouvrir' : 'Ajouter'}</button></div>{activeCollections.length > 0 ? <ul className="library-active">{activeCollections.map((c, i) => { const seen = libraryVisited[i] ?? []; const done = seen.filter(Boolean).length; return <li key={c.id}><span>{[...new Set(c.points.map(p => p.icon))][0] ?? '📂'}</span><div><strong>{c.name}</strong><small>{c.points.length} point{c.points.length > 1 ? 's' : ''} sur la carte</small></div>{done < c.points.length && <button className="la-add" title="Ajouter ces points à votre tracé" onClick={() => addRemainingLibrary(c, seen)}>Ajouter au tracé</button>}<button className="la-x" aria-label={`Retirer ${c.name} de la carte`} title="Retirer de la carte" onClick={() => toggleCollection(c.id)}><X size={14}/></button></li>; })}</ul> : <p className="library-hint">{library.length ? 'Rien n’est affiché sur la carte. Ouvrez « Mes points clés » pour choisir une liste.' : 'Cols, points de vue, ravitaillements… Importez un fichier KMZ ou créez votre liste.'}</p>}</section>
+        <section className="library-section" aria-label="Mes points clés"><button type="button" className="key-points" onClick={() => setLibraryOpen(true)}>
+          <MapPin size={18}/><span>Mes points clés<small>{activeCollections.length ? 'Gérer les listes sur la carte' : 'Créer une liste ou importer un KMZ'}</small></span><ChevronRight size={17}/>
+        </button>{activeCollections.length > 0 && <ul className="library-active">{activeCollections.map((c, i) => { const seen = libraryVisited[i] ?? []; const done = seen.filter(Boolean).length; return <li key={c.id}><span>{[...new Set(c.points.map(p => p.icon))][0] ?? '📂'}</span><div><strong>{c.name}</strong><small>{c.points.length} point{c.points.length > 1 ? 's' : ''} sur la carte</small></div>{done < c.points.length && <button className="la-add" title="Ajouter ces points à votre tracé" onClick={() => addRemainingLibrary(c, seen)}>Ajouter au tracé</button>}<button className="la-x" aria-label={`Retirer ${c.name} de la carte`} title="Retirer de la carte" onClick={() => toggleCollection(c.id)}><X size={14}/></button></li>; })}</ul>}</section>
         {mandatory.length > 0 && <section className="mandatory-section" aria-label="Points obligatoires"><button type="button" className="mandatory-toggle" aria-expanded={mandatoryOpen} onClick={() => setMandatoryOpen(open => !open)}><Flag size={15}/> Points obligatoires <span>{visitedCount}/{mandatory.length}</span><ChevronDown size={16} className="points-chevron"/></button>{mandatoryOpen && <><div className="mandatory-actions"><button onClick={addRemainingMandatory}>Ajouter les points restants au tracé</button><button onClick={() => focusMandatory(mandatory)}>Voir tous</button><button onClick={removeMandatory}>Retirer</button></div><ol className="mandatory-list">{mandatory.map((m, i) => <li key={m.id} className={visited[i] ? 'done' : ''}><button className="mandatory-name" onClick={() => focusMandatory([m])}><span className="mstate">{visited[i] ? <Check size={14}/> : <Flag size={14}/>}</span><span><strong>{m.name}</strong>{m.description && <small>{m.description}</small>}</span></button><button className="icon-button" disabled={visited[i] || allPoints.length >= MAX_POINTS} title="Ajouter au parcours" aria-label={`Ajouter ${m.name} au parcours`} onClick={() => add(m.lat, m.lng)}><Plus size={16}/></button></li>)}</ol></>}</section>}
         <button className="edit-map-button" onClick={openMapFull}><Pencil size={16}/> Éditer mon tracé</button>
-        <div className="summary"><div className="save-actions"><button disabled={!allPoints.length} onClick={() => saveRoute()}><Save size={16}/> Enregistrer</button><button onClick={() => { setSavedOpen(true); setSavedMessage(''); }}><FolderOpen size={16}/> Mes parcours ({savedRoutes.length})</button></div><button className="import-button" onClick={() => setNewRouteOpen(true)}><Plus size={16}/> Nouveau tracé</button><p className={syncStatus === 'synced' ? 'storage-notice' : 'storage-warning'} role="status">{syncStatus === 'synced' ? 'Synchronisé avec votre compte.' : syncStatus === 'saving' ? 'Synchronisation en cours…' : 'Hors connexion : modifications conservées sur cet appareil, en attente de synchronisation.'}</p>{storageMessage && <p className="storage-warning" role="alert">{storageMessage}</p>}{autoState === 'error' && !storageMessage && <p className="storage-warning" role="alert">Parcours non enregistré : le stockage de ce navigateur est indisponible ou plein.</p>}{savedMessage && <p className="storage-notice" role="status">{savedMessage}</p>}<input ref={fileInput} type="file" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; if (files.length) void loadGpx(files); }}/><button className="import-button" onClick={() => fileInput.current?.click()}><Upload size={16}/> Importer un ou plusieurs GPX</button>{allPoints.length >= 2 && <><input ref={stageInput} type="file" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; if (files.length) void addGpxStages(files); }}/><button className="import-button" disabled={!fullRoute || busy} onClick={() => stageInput.current?.click()}><Plus size={16}/> Ajouter des GPX en étapes</button></>}<button className="export-button" disabled={!route || busy} onClick={exportRoute}>{busy ? <LoaderCircle size={18} className="spin"/> : exported ? <Check size={18}/> : <Download size={18}/>} {exported ? 'GPX téléchargé' : selectedStage === null ? 'Exporter tout le parcours' : `Exporter l’étape ${selectedStage + 1}`}<span>.gpx</span></button><p className="export-note">{selectedStage === null && boundaries.length > 0 ? `Un seul fichier GPX contenant vos ${boundaries.length + 1} étapes.` : 'Emportez votre trace sur votre GPS ou votre app.'}</p></div>
-        <button type="button" className="feedback-link" onClick={() => setMessageKind('suggestion')}>Une idée ou un problème ? Écrivez-nous</button>
-        <footer><img className="footer-logo" src="./brand/logo-icone.svg" alt=""/> Moins d’écran. Plus de grand air.</footer>
+        <div className="summary">
+          <div className="route-tools">
+            <button type="button" onClick={() => { setSavedOpen(true); setSavedMessage(''); }}><FolderOpen size={16}/> Mes parcours</button>
+            <button type="button" onClick={() => setNewRouteOpen(true)}><Plus size={16}/> Nouveau tracé</button>
+          </div>
+          <details className="gpx-import">
+            <summary><Upload size={16}/> Importer un GPX <ChevronDown size={16}/></summary>
+            <input ref={fileInput} type="file" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; if (files.length) void loadGpx(files); }}/><button className="import-button" onClick={() => fileInput.current?.click()}><Upload size={16}/> Ouvrir un ou plusieurs GPX</button>{allPoints.length >= 2 && <><input ref={stageInput} type="file" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden onChange={e => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; if (files.length) void addGpxStages(files); }}/><button className="import-button" disabled={!fullRoute || busy} onClick={() => stageInput.current?.click()}><Plus size={16}/> Ajouter des GPX en étapes</button></>}
+          </details>
+          <button className="export-button" disabled={!route || busy} onClick={exportRoute}>{busy ? <LoaderCircle size={18} className="spin"/> : exported ? <Check size={18}/> : <Download size={18}/>} {exported ? 'GPX téléchargé' : selectedStage === null ? 'Exporter tout le parcours' : `Exporter l’étape ${selectedStage + 1}`}<span>.gpx</span></button>
+        </div>
       </aside>
       {(!phone || mapFull) && <section className={`map-panel${mapFull ? ' fullscreen' : ''}`} aria-label="Carte de création d’itinéraire">
         {mapFull && <><button className="map-close" onClick={closeMapFull}><X size={16}/> Terminer</button><div className="map-fs-distance" aria-live="polite">{route ? `${(route.distance / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km` : '— km'}</div><div className="rotate-hint"><span>Tournez votre téléphone en mode paysage pour une vue plus large.</span></div></>}
-        <div className="stage-tabs" aria-label="Étapes du parcours"><button className={selectedStage === null ? 'active' : ''} aria-pressed={selectedStage === null} onClick={() => { setSelectedStage(null); setInsertAfter(null); }}>Toutes les étapes</button>{Array.from({ length: boundaries.length + 1 }, (_, i) => <button key={i} className={selectedStage === i ? 'active' : ''} aria-pressed={selectedStage === i} onClick={() => { setSelectedStage(i); setInsertAfter(null); }}>Étape {i + 1}</button>)}<button onClick={addStage} aria-label="Ajouter une étape">+ Étape</button></div>
-        <div className="map-edit-controls" role="group" aria-label="Modifier le parcours"><button onClick={undo} disabled={!history.current.length} aria-label="Annuler la dernière modification" title="Annuler"><Undo2 size={19}/></button><button onClick={redo} disabled={!redoHistory.current.length} aria-label="Rétablir la modification annulée" title="Rétablir"><Redo2 size={19}/></button><button className="finish-loop" onClick={finishLoop} disabled={allPoints.length < 2 || (allPoints[0].lat === allPoints[allPoints.length - 1].lat && allPoints[0].lng === allPoints[allPoints.length - 1].lng)} title="Revenir au départ"><RotateCcw size={16}/> Fermer la boucle</button><button className="return-mode" aria-pressed={returnMode} onClick={() => { setReturnMode(value => !value); setInsertAfter(null); }} disabled={!returnMode && allPoints.length < 2} title={returnMode ? 'Quitter le mode retour' : 'Tracer et modifier le retour sans ajouter de point sur l’aller'}><CornerUpLeft size={16}/> Mode retour</button></div>
+        <div className="stage-tabs" aria-label="Étapes du parcours"><button className={selectedStage === null ? 'active' : ''} aria-pressed={selectedStage === null} onClick={() => { setSelectedStage(null);  }}>Toutes les étapes</button>{Array.from({ length: boundaries.length + 1 }, (_, i) => <button key={i} className={selectedStage === i ? 'active' : ''} aria-pressed={selectedStage === i} onClick={() => { setSelectedStage(i);  }}>Étape {i + 1}</button>)}<button onClick={addStage} aria-label="Ajouter une étape">+ Étape</button></div>
+        <div className="map-edit-controls" role="group" aria-label="Modifier le parcours"><button onClick={undo} disabled={!history.current.length} aria-label="Annuler la dernière modification" title="Annuler"><Undo2 size={19}/></button><button onClick={redo} disabled={!redoHistory.current.length} aria-label="Rétablir la modification annulée" title="Rétablir"><Redo2 size={19}/></button><button className="finish-loop" onClick={finishLoop} disabled={allPoints.length < 2 || (allPoints[0].lat === allPoints[allPoints.length - 1].lat && allPoints[0].lng === allPoints[allPoints.length - 1].lng)} title="Revenir au départ"><RotateCcw size={16}/> Fermer la boucle</button><button className="return-mode" aria-pressed={returnMode} onClick={() => { setReturnMode(value => !value);  }} disabled={!returnMode && allPoints.length < 2} title={returnMode ? 'Quitter le mode retour' : 'Tracer et modifier le retour sans ajouter de point sur l’aller'}><CornerUpLeft size={16}/> Mode retour</button></div>
         <div className="map-stage">
         {placing && <div className="placing-banner" role="status"><span>Cliquez sur la carte pour placer le point</span><button onClick={() => setPlacing(null)}>Annuler</button></div>}
         <MapContainer center={[45.899, 6.129]} zoom={13} zoomControl={false} doubleClickZoom={false} className="map" preferCanvas>{baseLayer === 'latin' && !latinFailed ? <LatinBaseLayer key="latin" onFail={() => setLatinFailed(true)}/> : <TileLayer key="osm" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"/>}<MapActions points={points} whole={route?.coordinates ?? (selectedStage === null && cachedRoute.current && routeKey(cachedRoute.current.activity, cachedRoute.current.points) === key ? cachedRoute.current.route.coordinates : null)} onFocusDone={() => setFocusTarget(null)} onLocateDone={() => setLocate(0)} onPositionDone={() => setInitialPosition(null)} add={add} legs={editableLegs(points, route?.legs ?? [], returnMode)} onLegClick={(i, lat, lng) => { if (placing) placeLibraryPoint(placing, lat, lng); else addCheckpoint(i, lat, lng); }} focus={focusTarget && { bounds: focusTarget.bounds, n: focusTarget.n }} fit={fit} locate={locate} onError={setError} initialPosition={initialPosition} streetView={streetView} onStreetView={openStreetView}/><ZoomButtons/><ZoomWatcher onZoom={setZoom}/><LibraryMarkers collections={activeCollections} zoom={zoom} onAdd={add} onEdit={(collectionId, pointId) => { setEditPoint({ collectionId, pointId }); setLibraryOpen(true); }} onMove={moveLibraryPoint}/>{hoverPoint && <CircleMarker center={hoverPoint} radius={11} interactive={false} pathOptions={{ color: '#fff', weight: 3, fillColor: '#f97316', fillOpacity: 1 }}/>}{route && <RouteLines key={selectedStage ?? 'all'} sections={sections}/>}{mandatory.map((m, i) => <Marker key={m.id} position={[m.lat, m.lng]} icon={mandatoryIcon(zoom, visited[i])} zIndexOffset={-200}><Tooltip direction="top" offset={[0, -12]}>{m.name}</Tooltip><Popup><strong>{m.name}</strong><p>{visited[i] ? 'Point obligatoire : le tracé passe ici.' : 'Point obligatoire : le tracé n’y passe pas encore.'}{m.description ? ` ${m.description}` : ''}</p><button disabled={visited[i]} onClick={() => add(m.lat, m.lng)}>Ajouter au parcours</button></Popup></Marker>)}{selectedPath && <Polyline positions={selectedPath} interactive={false} pathOptions={{ color: '#f97316', weight: 8, opacity: 0.95 }}/>}{points.map((p, i) => <Marker key={p.id} position={[p.lat, p.lng]} draggable icon={waypointIcon(i + 1, zoom)} eventHandlers={{ dragend: e => { const position = e.target.getLatLng(); change(points.map(x => x.id === p.id ? { ...x, lat: position.lat, lng: position.lng } : x)); } }}><Popup><strong>{pointLabel(p, i, points.length, boundaries, allPoints)}</strong><p>{boundaries.includes(p.id) ? (selectedStage === boundaries.indexOf(p.id) + 1 ? "Déplacez le départ : l’arrivée précédente restera à sa position." : "Déplacez l’arrivée : le départ suivant restera à sa position.") : p.startsNewStage ? "Déplacez le départ de cette étape indépendamment." : "Déplacez ce point pour forcer le parcours à passer par ici."}</p>{fullRoute?.legDistances && adjacentLegs(points, i).length > 0 && <button disabled={busy} type="button" style={{ display: 'block', marginBottom: 8 }} onClick={e => { e.stopPropagation(); recalculateAround(start + i); }}>Recalculer autour de ce point<small style={{display: 'block', marginTop: 4}}>{adjacentLegs(points, i).map(n => `${n + 1} → ${n + 2}`).join(' et ')} uniquement</small></button>}<button disabled={boundaries.includes(p.id) || p.startsNewStage} onClick={e => { e.stopPropagation(); change(points.filter(x => x.id !== p.id)); }}>Supprimer ce point</button></Popup></Marker>)}</MapContainer>
         <button className={`street-button ${streetView ? "active" : ""}`} aria-label="Ouvrir Street View" aria-pressed={streetView} title="Voir une route dans Google Street View" onClick={() => setStreetView(value => !value)}><PersonStanding size={20}/></button><div className="map-tools"><button aria-label="Afficher tout le parcours" title="Afficher le parcours" disabled={!points.length} onClick={() => setFit(x => x + 1)}><Expand size={19}/></button><button aria-label="Me localiser" title="Me localiser" onClick={() => setLocate(x => x + 1)}><LocateFixed size={20}/></button></div>
-        <div className="map-instruction"><span className="instruction-icon"><Plus size={18}/></span><span>{streetView ? 'Cliquez sur la route à voir dans Street View.' : points.length === 0 ? 'Tout commence par un premier point.' : insertAfter ? 'Choisissez la position de votre nouveau checkpoint.' : returnMode ? 'Mode retour activé.' : route ? 'Cliquez sur le tracé pour ajouter un checkpoint.' : 'Ajoutez un point ou déplacez vos étapes.'}<small>{streetView ? 'La vue s’ouvrira dans Google Maps' : points.length === 0 ? 'Cliquez où votre aventure commence' : returnMode && !insertAfter ? 'Sur l’orange : ajoutez un point. Ailleurs : prolongez' : route ? 'Déplacez-le pour imposer le chemin souhaité' : 'Le parcours s’adapte automatiquement'}</small></span>{points.length === 0 && !streetView && <ArrowDown size={17}/>}</div>
+        <div className="map-instruction"><span className="instruction-icon"><Plus size={18}/></span><span>{streetView ? 'Cliquez sur la route à voir dans Street View.' : points.length === 0 ? 'Tout commence par un premier point.' : returnMode ? 'Mode retour activé.' : route ? 'Cliquez sur le tracé pour ajouter un checkpoint.' : 'Ajoutez un point ou déplacez vos étapes.'}<small>{streetView ? 'La vue s’ouvrira dans Google Maps' : points.length === 0 ? 'Cliquez où votre aventure commence' : returnMode ? 'Sur l’orange : ajoutez un point. Ailleurs : prolongez' : route ? 'Déplacez-le pour imposer le chemin souhaité' : 'Le parcours s’adapte automatiquement'}</small></span>{points.length === 0 && !streetView && <ArrowDown size={17}/>}</div>
         <button type="button" className="map-layer" aria-label="Changer le fond de carte" title="Changer le fond de carte" onClick={() => setBaseLayer(layer => layer === 'latin' ? 'osm' : 'latin')}><span className="layer-preview"/> {baseLayer === 'latin' && !latinFailed ? 'Noms internationaux' : 'OpenStreetMap (noms locaux)'} <ChevronDown size={12}/></button>
         {(busy || error) && <div className={`route-status ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{busy && !error ? <><LoaderCircle className="spin" size={17}/> {progress && progress.total > 1 ? `Calcul en cours… ${Math.min(progress.done, progress.total)}/${progress.total} portions` : 'Recherche du meilleur chemin…'}</> : <><Info size={18}/><span>{error}</span>{points.length >= 2 && <button onClick={() => { refreshLegs.current = failedRefresh.current; setRetry(x => x + 1); }}>Réessayer</button>}</>}</div>}
         </div>

@@ -8,7 +8,7 @@ import LatinBaseLayer from './LatinBaseLayer';
 import RouteLines from './RouteLines';
 import { stagesOf, totalStats, type StageInfo, type Stats } from './routeStats';
 import ShareImageButton from './ShareImageButton';
-import { continuousSegments, createGpx, routeSections, type Activity, type Point, type Route } from './routing';
+import { continuousSegments, createGpx, routeSections, type Point, type Route } from './routing';
 
 const kilometres = (metres: number) => (metres / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 const metres = (value: number) => value.toLocaleString('fr-FR');
@@ -48,7 +48,7 @@ function Sparkline({ route, low, high }: { route: Route; low: number; high: numb
 }
 
 /** Le tracé d’un parcours sur la carte, son profil d’altitude et, en dessous, le détail de ses étapes. */
-export default function RouteDetails({ name, activity, points, boundaries, route, onStageChange }: { name: string; activity: Activity; points: Point[]; boundaries: string[]; route: Route; onStageChange?: (stage: number | null) => void }) {
+export default function RouteDetails({ name, points, boundaries, route, onStageChange }: { name: string; points: Point[]; boundaries: string[]; route: Route; onStageChange?: (stage: number | null) => void }) {
   const [chosen, setChosen] = useState<number | null>(null);
   const [hover, setHover] = useState<[number, number] | null>(null);
   const [selected, setSelected] = useState<[number, number][] | null>(null);
@@ -91,7 +91,7 @@ export default function RouteDetails({ name, activity, points, boundaries, route
           {stage.route ? <><span className="catalog-stats"><RouteFigures stats={stage.stats}/></span><Sparkline route={stage.route} low={whole.low ?? 0} high={whole.high ?? 0}/></> : <span className="catalog-stats">Étape encore vide</span>}
         </button>
         {stage.route && <div className="stage-actions">
-          <ShareImageButton card stage={i} name={name} activity={activity} points={points} boundaries={boundaries} route={route}/>
+          <ShareImageButton card stage={i} name={name} points={points} boundaries={boundaries} route={route}/>
           <button type="button" className="catalog-button" aria-label={`Télécharger le GPX de l’étape ${i + 1}`} onClick={() => downloadGpx(createGpx(stage.route!, `${name} – Étape ${i + 1}`), name, i)}><Download size={15}/> GPX</button>
         </div>}
       </li>)}</ol>

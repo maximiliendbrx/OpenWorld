@@ -1,5 +1,6 @@
 /** `isReturn` : la portion qui arrive à ce point a été tracée en mode retour. */
 export type Point = { id: string; lat: number; lng: number; closesLoop?: boolean; startsNewStage?: boolean; stageSourceId?: string; isReturn?: boolean };
+/** Compatibilité des sauvegardes et du catalogue. Ce champ ne pilote plus le calcul. */
 export type Activity = 'road' | 'gravel' | 'mtb';
 /** Nombre maximal de points de passage (départ et arrivée compris) pour un parcours. */
 export const MAX_POINTS = 1000;
@@ -47,7 +48,6 @@ export function joinLegs(legs: [number, number][][], legElevations?: (number | n
 }
 
 const endpoint = import.meta.env.VITE_ROUTING_URL || 'https://brouter.de/brouter';
-const profiles: Record<Activity, string> = { road: 'fastbike', gravel: 'gravel', mtb: 'mtb' };
 /** Réglages du moteur (modifiables par les tests). */
 export const routingTuning = {
   /** Distance à vol d'oiseau au-delà de laquelle une portion est découpée d'office : le service public interrompt les calculs d'environ 130 km. */
@@ -73,7 +73,7 @@ export function clearRouteCache() { memo.clear(); }
 const remember = (key: string, route: ScoredRoute) => { if (memo.size >= MEMO_LIMIT) memo.delete(memo.keys().next().value as string); memo.set(key, route); };
 
 type ScoredRoute = Route & { duration?: number; majorRoadMetres?: number };
-type Context = { fresh: boolean; signal: AbortSignal; activity: Activity; avoidFastRoads: boolean; tick: () => void };
+type Context = { fresh: boolean; signal: AbortSignal; avoidFastRoads: boolean; tick: () => void };
 
 class RoutingLimitError extends Error {}
 class PointError extends Error {}
@@ -171,7 +171,7 @@ async function requestLeg(url: string, ctx: Context): Promise<any> {
         continue;
       }
       if (/watchdog|timeout|timed out|time limit|too long|maxdistance/i.test(body)) throw new RoutingLimitError(serviceMessage(response.status));
-      if (response.status === 400 && /not mapped|position|no track|datafile/i.test(body)) throw new PointError(/not mapped|datafile/i.test(body) ? 'Un point est trop éloigné de toute route ou sentier praticable pour ce type de vélo. Rapprochez-le d’un chemin.' : 'Aucun chemin trouvé entre ces points. Rapprochez-les d’une route ou d’un sentier.');
+      if (response.status === 400 && /not mapped|position|no track|datafile/i.test(body)) throw new PointError(/not mapped|datafile/i.test(body) ? 'Un point est trop éloigné de toute route ou sentier praticable à vélo. Rapprochez-le d’un chemin.' : 'Aucun chemin trouvé entre ces points. Rapprochez-les d’une route ou d’un sentier.');
       if (RETRYABLE.has(response.status)) { failures++; lastError = new Error(serviceMessage(response.status)); }
       else throw new Error(serviceMessage(response.status));
     } catch (error) {
@@ -207,7 +207,7 @@ function pavedBikeVariant(messages: unknown, length: number): boolean {
 }
 
 async function fetchLeaf(a: Point, b: Point, ctx: Context, alternative: number, direct = false): Promise<ScoredRoute> {
-  const profile = direct ? 'fastbike-asia-pacific' : ctx.avoidFastRoads && ctx.activity === 'road' ? 'fastbike-verylowtraffic' : profiles[ctx.activity];
+  const profile = direct ? 'fastbike-asia-pacific' : ctx.avoidFastRoads ? 'fastbike-verylowtraffic' : 'fastbike';
   const params = new URLSearchParams({ lonlats: `${a.lng},${a.lat}|${b.lng},${b.lat}`, profile, alternativeidx: String(alternative), format: 'geojson' });
   const data = await requestLeg(`${endpoint}?${params}`, ctx);
   const route = data.features?.[0];
@@ -261,7 +261,7 @@ function joinHalves(left: ScoredRoute, right: ScoredRoute): ScoredRoute {
 const cell = (p: Point) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`;
 async function reduceDetour(a: Point, b: Point, ctx: Context, base: ScoredRoute, length: number): Promise<ScoredRoute> {
   if (ctx.signal.aborted) throw abortError();
-  if (ctx.activity === 'mtb' || ctx.avoidFastRoads || b.closesLoop || length > routingTuning.alternativesMaxMetres ||
+  if (ctx.avoidFastRoads || b.closesLoop || length > routingTuning.alternativesMaxMetres ||
       base.distance < Math.max(length * 1.55, length + 1000)) return base;
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -286,7 +286,7 @@ async function reduceDetour(a: Point, b: Point, ctx: Context, base: ScoredRoute,
 
 /** Calcule une portion et la découpe si le service ne peut pas la traiter en une fois. */
 async function solve(a: Point, b: Point, ctx: Context, alternative = 0, depth = 0): Promise<ScoredRoute> {
-  const key = `${endpoint}|${ctx.activity}|${b.closesLoop ? 'loop' : 'leg'}|${ctx.avoidFastRoads ? 'v' : 'n'}|${alternative}|${cell(a)}|${cell(b)}`;
+  const key = `${endpoint}|${b.closesLoop ? 'loop' : 'leg'}|${ctx.avoidFastRoads ? 'v' : 'n'}|${alternative}|${cell(a)}|${cell(b)}`;
   const known = ctx.fresh ? undefined : memo.get(key);
   if (known) { ctx.tick(); return known; }
   const length = haversine([a.lat, a.lng], [b.lat, b.lng]);
@@ -402,7 +402,7 @@ export async function recalculateAroundPoint(
 }
 
 /** Calcule un parcours de n'importe quelle longueur et avec des centaines de points ; coordinates returned are [latitude, longitude]. */
-export async function calculateRoute(points: Point[], activity: Activity, signal: AbortSignal, previous?: { points: Point[]; route: Route }, avoidFastRoads = false, onProgress?: (done: number, total: number) => void, fresh = false): Promise<Route> {
+export async function calculateRoute(points: Point[], _activity: Activity, signal: AbortSignal, previous?: { points: Point[]; route: Route }, avoidFastRoads = false, onProgress?: (done: number, total: number) => void, fresh = false): Promise<Route> {
   const total = points.length - 1;
   const results: Route[] = new Array(Math.max(0, total));
   const inner = new AbortController();
@@ -411,7 +411,7 @@ export async function calculateRoute(points: Point[], activity: Activity, signal
   signal.addEventListener('abort', forward, { once: true });
   let done = 0;
   const report = () => onProgress?.(done, total);
-  const ctx: Context = { fresh, signal: inner.signal, activity, avoidFastRoads, tick: report };
+  const ctx: Context = { fresh, signal: inner.signal, avoidFastRoads, tick: report };
   const old = new Map<string, number>();
   previous?.points.forEach((point, i) => {
     const next = previous.points[i + 1];

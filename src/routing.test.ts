@@ -6,7 +6,7 @@ beforeEach(() => { clearRouteCache(); routingTuning.retryBaseMs = 0; routingTuni
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 const points: Point[] = [{ id: 'a', lat: 45, lng: 6 }, { id: 'b', lat: 45, lng: 6.1 }, { id: 'c', lat: 45, lng: 6.2 }];
 const response = (start: number, end: number, distance: number, ascent?: number) => ({ ok: true, json: async () => ({ type: 'FeatureCollection', features: [{ geometry: { type: 'LineString', coordinates: [[start, 45, 100], [end, 45, 110]] }, properties: { 'track-length': String(distance), 'filtered ascend': ascent === undefined ? undefined : String(ascent) } }] }) });
-it.each([['road', 'fastbike'], ['gravel', 'gravel'], ['mtb', 'mtb']] as const)('utilise le profil vélo %s et conserve la géométrie et la distance', async (activity, profile) => {
+it.each([['road', 'fastbike'], ['gravel', 'fastbike'], ['mtb', 'fastbike']] as const)('utilise le calcul commun pour la sauvegarde %s et conserve la géométrie et la distance', async (activity, profile) => {
   const fetchMock = vi.fn().mockResolvedValue(response(6, 6.1, 500));
   vi.stubGlobal('fetch', fetchMock);
   const route = await calculateRoute(points.slice(0, 2), activity, new AbortController().signal);
@@ -80,7 +80,7 @@ it('choisit le retour le plus rapide parmi les options disponibles sans changer 
   expect(route.legDistances).toEqual([200, 400]);
   expect(route.distance).toBe(600);
   expect(fetchMock).toHaveBeenCalledTimes(4);
-  expect(fetchMock.mock.calls.every(call => new URL(call[0]).searchParams.get('profile') === 'gravel')).toBe(true);
+  expect(fetchMock.mock.calls.every(call => new URL(call[0]).searchParams.get('profile') === 'fastbike')).toBe(true);
 });
 it('conserve le retour principal lorsque les alternatives sont indisponibles', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -98,7 +98,7 @@ it('mesure les axes principaux en fonction des catégories retournées par le mo
   expect(majorRoadDistance([['Distance', 'WayTags'], ['5', 'highway=cycleway'], ['30', '']])).toBeUndefined();
   expect(majorRoadDistance(undefined)).toBeUndefined();
 });
-it.each([['road', 'fastbike-verylowtraffic'], ['gravel', 'gravel'], ['mtb', 'mtb']] as const)('privilégie les alternatives avec moins de grands axes en profil %s', async (activity, expectedProfile) => {
+it.each([['road', 'fastbike-verylowtraffic'], ['gravel', 'fastbike-verylowtraffic'], ['mtb', 'fastbike-verylowtraffic']] as const)('privilégie les alternatives avec moins de grands axes en profil %s', async (activity, expectedProfile) => {
   const fetchMock = vi.fn(async (url: string) => {
     const params = new URL(url).searchParams;
     const index = Number(params.get('alternativeidx'));
@@ -359,7 +359,7 @@ describe('détours entre points de passage', () => {
     vi.stubGlobal('fetch', mock);
     return mock;
   }
-  it.each(['road', 'gravel'] as const)('Valle Simpson : retient les deux portions revêtues en %s', async activity => {
+  it.each(['road', 'gravel', 'mtb'] as const)('Valle Simpson : retient les deux portions revêtues en %s', async activity => {
     service();
     const route = await calculateRoute(chile, activity, new AbortController().signal);
     expect(route.legDistances).toEqual([11836, 7782]);

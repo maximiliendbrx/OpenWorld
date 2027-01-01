@@ -4,11 +4,9 @@ import { ArrowLeft, ArrowRight, ChevronRight, Folder, FolderInput, FolderPlus, L
 import { MAX_NAME, catalogBranches, type CatalogSection, addableFolders, catalogEntry, childFolders, destinations, entriesFromFile, folderItems, folderPath, isEmptyFolder, itemCount, listEntry, type CatalogFolder, type CatalogList, type CatalogRoute } from './catalog';
 import * as backend from './catalogBackend';
 import CatalogListView from './CatalogListView';
-import CatalogRouteView, { activityLabel, kilometres } from './CatalogRouteView';
+import CatalogRouteView, { kilometres } from './CatalogRouteView';
 import ConfirmDialog from './ConfirmDialog';
 import type { Collection, LibraryPoint } from './library';
-import { ActivityIcon } from './NewRouteModal';
-import type { Activity } from './routing';
 import type { SavedRoute, Snapshot } from './storage';
 
 type Data = { folders: CatalogFolder[]; routes: CatalogRoute[]; lists: CatalogList[] };
@@ -65,16 +63,14 @@ function MoveForm({ folders, target, busy, onSubmit }: { folders: CatalogFolder[
   return <form onSubmit={e => { e.preventDefault(); onSubmit(choice || null); }}><label className="catalog-label" htmlFor="catalog-destination">Ranger dans</label><select id="catalog-destination" autoFocus value={choice} onChange={e => setChoice(e.target.value)}>{list.map(d => <option key={d.id ?? ''} value={d.id ?? ''}>{'   '.repeat(d.depth)}{d.label}</option>)}</select><button type="submit" className="catalog-primary" disabled={busy || choice === (target.parentId ?? '')}>Déplacer</button></form>;
 }
 
-function ImportForm({ files, folderName, section, onDone }: { section: CatalogSection; files: File[]; folderName: string; onDone: (activity: Activity, report: (done: number) => void) => Promise<Imported> }) {
-  const [activity, setActivity] = useState<Activity>('road');
+function ImportForm({ files, folderName, section, onDone }: { section: CatalogSection; files: File[]; folderName: string; onDone: (report: (done: number) => void) => Promise<Imported> }) {
   const [done, setDone] = useState<number | null>(null);
   const [result, setResult] = useState<Imported | null>(null);
   const running = done !== null && result === null;
-  const start = async () => { setDone(0); setResult(await onDone(activity, setDone)); };
+  const start = async () => { setDone(0); setResult(await onDone(setDone)); };
   if (result) { const failed = result.failures.length; return <><p>{added(result.routes, result.lists)} {failed} fichier{failed > 1 ? 's' : ''} n’{failed > 1 ? 'ont' : 'a'} pas pu être importé{failed > 1 ? 's' : ''} en entier :</p><ul className="catalog-files">{result.failures.map(f => <li key={f}>{f}</li>)}</ul></>; }
   return <><p>{files.length} fichier{files.length > 1 ? 's' : ''} à ajouter dans « {folderName} ». {section === 'kmz' ? 'Seuls les repères, leurs noms et leurs notes seront publiés. Les tracés sont ignorés.' : section === 'routes' ? 'Seuls les tracés seront publiés.' : 'Les tracés sont conservés tels quels.'}{section === 'all' && files.some(file => isKmz(file.name)) && ' Dans un KMZ, les repères deviennent une liste de points clés et les lignes un parcours.'}</p>
     <ul className="catalog-files">{files.map(file => <li key={`${file.name}-${file.size}`}>{file.name}</li>)}</ul>
-    {section !== 'kmz' && <><label className="catalog-label" htmlFor="catalog-activity">Type de vélo (pour les tracés)</label><select id="catalog-activity" value={activity} disabled={running} onChange={e => setActivity(e.target.value as Activity)}><option value="road">Route</option><option value="gravel">Gravel</option><option value="mtb">VTT</option></select></>}
     <button type="button" className="catalog-primary" disabled={running} onClick={() => void start()}>{running ? <><LoaderCircle className="spin" size={16}/> Import {Math.min(done! + 1, files.length)}/{files.length}…</> : 'Importer'}</button></>;
 }
 
@@ -197,7 +193,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
     if (files.length > MAX_FILES) { setError(`Choisissez au plus ${MAX_FILES} fichiers à la fois.`); return; }
     show({ type: 'import', files: files.sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })) });
   };
-  const importFiles = async (files: File[], activity: Activity, report: (done: number) => void): Promise<Imported> => {
+  const importFiles = async (files: File[], report: (done: number) => void): Promise<Imported> => {
     const result: Imported = { routes: 0, lists: 0, failures: [] };
     setBusy(true);
     for (let i = 0; i < files.length; i++) {
@@ -205,7 +201,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
       const file = files[i];
       try {
         if (file.size > MAX_FILE_BYTES) throw new Error(`fichier de plus de ${MAX_FILE_BYTES / 1024 / 1024} Mo`);
-        const { route, list } = entriesFromFile(new Uint8Array(await file.arrayBuffer()), file.name, activity, undefined, section);
+        const { route, list } = entriesFromFile(new Uint8Array(await file.arrayBuffer()), file.name, 'road', undefined, section);
         if (route) { await backend.publishRoute(here, route); result.routes++; }
         if (list) { await backend.publishList(here, list); result.lists++; }
       } catch (e) { result.failures.push(`${file.name} : ${e instanceof Error ? e.message : sentence(e)}`); }
@@ -274,7 +270,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
             {tools({ kind: 'folder', id: folder.id, name: folder.name, parentId: folder.parentId })}
           </li>; })}</ul>}
           {items.length > 0 && <ul className="home-grid catalog-grid" aria-label="Parcours">{items.map(item => <li key={item.id} className={editable({ kind: 'route', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy) ? 'with-tools' : ''}>
-            <button type="button" className="home-card" onClick={() => open(item.id)}><span className="home-card-top"><span className="home-activity"><ActivityIcon activity={item.activity} size={15}/> {activityLabel(item.activity)}</span></span><strong>{item.name}</strong><span className="home-card-meta"><b>{kilometres(item.distance)} km</b>{item.ascent !== null && <span>▲ {item.ascent.toLocaleString('fr-FR')} m</span>}<span>{item.stages} étape{item.stages > 1 ? 's' : ''}</span></span></button>
+            <button type="button" className="home-card" onClick={() => open(item.id)}><span className="home-card-top"><span className="home-activity"><Route size={15}/> Parcours</span></span><strong>{item.name}</strong><span className="home-card-meta"><b>{kilometres(item.distance)} km</b>{item.ascent !== null && <span>▲ {item.ascent.toLocaleString('fr-FR')} m</span>}<span>{item.stages} étape{item.stages > 1 ? 's' : ''}</span></span></button>
             {tools({ kind: 'route', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy)}
           </li>)}</ul>}
           {listItems.length > 0 && <ul className="home-grid catalog-grid" aria-label="Listes de points">{listItems.map(item => <li key={item.id} className={editable({ kind: 'list', id: item.id, name: item.name, parentId: item.folderId }, item.createdBy) ? 'with-tools' : ''}>
@@ -287,7 +283,7 @@ export default function CatalogScreen({ userId, saved, library, onHome, onEditRo
     {dialog?.type === 'rename' && <Modal title="Renommer" onClose={() => show(null)}><NameForm initial={dialog.target.name} action="Renommer" busy={busy} onSubmit={name => void apply(() => RENAME[dialog.target.kind](dialog.target.id, name), 'Nom modifié.')}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'move' && <Modal title={`Déplacer « ${dialog.target.name} »`} onClose={() => show(null)}><MoveForm folders={folders} target={dialog.target} busy={busy} onSubmit={destination => void apply(() => MOVE[dialog.target.kind](dialog.target.id, destination), 'Déplacement effectué.')}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'delete' && <ConfirmDialog title={`Supprimer « ${dialog.target.name} » ?`} message={DELETE_TEXT[dialog.target.kind]} onCancel={() => show(null)} onConfirm={() => { const { target } = dialog; setDialog(null); void apply(() => DELETE[target.kind](target.id), 'Suppression effectuée.'); }}/>}
-    {dialog?.type === 'import' && <Modal title={importTitle} onClose={() => { if (!busy) show(null); }}><ImportForm section={section} files={dialog.files} folderName={current?.name ?? 'Bibliothèque publique'} onDone={(activity, report) => importFiles(dialog.files, activity, report)}/></Modal>}
+    {dialog?.type === 'import' && <Modal title={importTitle} onClose={() => { if (!busy) show(null); }}><ImportForm section={section} files={dialog.files} folderName={current?.name ?? 'Bibliothèque publique'} onDone={report => importFiles(dialog.files, report)}/></Modal>}
     {dialog?.type === 'access' && current && <Modal title={`Qui peut ajouter dans « ${current.name} »`} onClose={() => show(null)}><AccessForm path={path}/></Modal>}
     {dialog?.type === 'mine' && <Modal title="Ajouter un de mes parcours" onClose={() => show(null)}><MineForm choices={myRoutes.map(e => ({ id: e.id, name: e.snapshot.name }))} empty="Aucun de vos parcours enregistrés n’a de tracé calculé à publier." intro="Une copie du tracé est publiée. Vos listes de points clés ne sont pas partagées." unit={count => `${count} parcours`} busy={busy} onSubmit={publishRoutes}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}
     {dialog?.type === 'my-lists' && <Modal title="Ajouter depuis « Mes points clés »" onClose={() => show(null)}><MineForm choices={myLists} empty="Vous n’avez aucune liste contenant des points dans « Mes points clés »." intro="Une copie de la liste, avec les noms et les notes de ses points, devient visible par tous les comptes." unit={listCount} busy={busy} onSubmit={publishLists}/>{error && <p className="catalog-error" role="alert">{error}</p>}</Modal>}

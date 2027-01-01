@@ -3,19 +3,19 @@ import { Download, LoaderCircle, Share2, X } from 'lucide-react';
 import { downloadBlob, fileName } from './download';
 import { drawCard, loadLogo, shootMap, type MapShot } from './renderCard';
 import { stagesOf, totalStats } from './routeStats';
-import { continuousSegments, type Activity, type Point, type Route } from './routing';
+import { continuousSegments, type Point, type Route } from './routing';
 import { cardFigures, DEFAULT_SPEED, estimatedSeconds, formatDuration, parseSpeed } from './shareCard';
 
 const COLORS = [{ label: 'Orange', value: '#f4610b' }, { label: 'Vert', value: '#207256' }, { label: 'Bleu', value: '#1f5fd1' }];
 
 /** Fabrique une image carrée du parcours (ou d’une étape) à télécharger ou partager. */
-export default function ShareImageDialog({ name, activity, points, boundaries, route, initialStage = null, onClose }: { name: string; activity: Activity; points: Point[]; boundaries: string[]; route: Route; initialStage?: number | null; onClose: () => void }) {
+export default function ShareImageDialog({ name, points, boundaries, route, initialStage = null, onClose }: { name: string; points: Point[]; boundaries: string[]; route: Route; initialStage?: number | null; onClose: () => void }) {
   const stages = useMemo(() => stagesOf(route, points, boundaries), [route, points, boundaries]);
   const [stage, setStage] = useState<number | null>(() => initialStage !== null && stages[initialStage]?.route ? initialStage : null);
   const part = stage === null ? route : stages[stage].route!;
   const stats = useMemo(() => stage === null ? totalStats(route, stages) : stages[stage].stats, [stage, route, stages]);
   const [withTime, setWithTime] = useState(false);
-  const [average, setAverage] = useState(String(DEFAULT_SPEED[activity]));
+  const [average, setAverage] = useState(String(DEFAULT_SPEED));
   const speed = parseSpeed(average);
   const [color, setColor] = useState(COLORS[0].value);
   const [withName, setWithName] = useState(false);

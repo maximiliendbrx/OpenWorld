@@ -1,10 +1,8 @@
-import type { Activity } from './routing';
-
 /** Côté de l’image carrée, en pixels (format des réseaux sociaux). */
 export const CARD_SIZE = 1080;
 
 /** Moyenne proposée au départ, en km/h ; chacun la remplace par celle qu’il vise. */
-export const DEFAULT_SPEED: Record<Activity, number> = { road: 27, gravel: 21, mtb: 15 };
+export const DEFAULT_SPEED = 27;
 
 /** Moyenne saisie (« 28 » ou « 27,5 ») en km/h ; `null` si elle n’est pas plausible à vélo. */
 export function parseSpeed(text: string): number | null {
