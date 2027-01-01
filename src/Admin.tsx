@@ -199,7 +199,7 @@ function Verification({ unlock }: { unlock: () => void }) {
   }
   return (
     <form
-      className="ad-card ad-auth"
+      className="hgp-console-card hgp-console-auth"
       onSubmit={(e) => {
         e.preventDefault();
         void verify();
@@ -282,7 +282,7 @@ function Overview({
   ];
   return (
     <>
-      <div className="ad-grid">
+      <div className="hgp-console-grid">
         {stats.map(([label, n, f]) => (
           <button key={label} onClick={() => visit(1, f)}>
             <span>{label}</span>
@@ -290,10 +290,10 @@ function Overview({
           </button>
         ))}
       </div>
-      <div className="ad-split">
-        <div className="ad-card">
+      <div className="hgp-console-split">
+        <div className="hgp-console-card">
           <h2>Inscriptions</h2>
-          <div className="ad-chart">
+          <div className="hgp-console-chart">
             {months.map((m, i) => (
               <div key={i}>
                 {counts[i]}
@@ -310,7 +310,7 @@ function Overview({
             ))}
           </div>
         </div>
-        <div className="ad-card">
+        <div className="hgp-console-card">
           <h2>À suivre</h2>
           <button onClick={() => visit(2)}>
             {data.tickets} message(s) à traiter <ChevronRight size={16} />
@@ -336,7 +336,7 @@ function Overview({
 
 function PersonRow({ p, open }: { p: Person; open: () => void }) {
   return (
-    <button className="ad-row" onClick={open}>
+    <button className="hgp-console-row" onClick={open}>
       <span>
         <b>{nameOf(p)}</b>
         <small>{p.email}</small>
@@ -400,7 +400,7 @@ function Member({
   return (
     <>
       <button onClick={back}>← Retour à la liste</button>
-      <div className="ad-card">
+      <div className="hgp-console-card">
         <h2>
           {nameOf(p)} · {roles[p.privilege]}
         </h2>
@@ -432,7 +432,7 @@ function Member({
           ))}
         </dl>
         {options.length > 0 ? (
-          <div className="ad-actions">
+          <div className="hgp-console-actions">
             {options.map((a) => (
               <button
                 key={a}
@@ -551,7 +551,7 @@ function Member({
                 />
               </label>
             )}
-            <div className="ad-actions">
+            <div className="hgp-console-actions">
               <button type="button" onClick={() => setOp('')}>
                 Annuler
               </button>
@@ -562,7 +562,7 @@ function Member({
           </form>
         )}
       </div>
-      <div className="ad-card">
+      <div className="hgp-console-card">
         <h2>Historique des accès</h2>
         {error
           ? 'Historique indisponible'
@@ -633,7 +633,11 @@ export default function Admin({
   }
   async function refresh() {
     try {
-      setData(await read('people'));
+      const result = await read('people');
+      if (!Array.isArray(result?.people) || !['owner', 'admin'].includes(result.role)) {
+        throw new Error('Réponse administrative invalide');
+      }
+      setData(result);
       setLocked(false);
     } catch (e) {
       fail(e);
@@ -721,8 +725,8 @@ export default function Admin({
   const rows =
     tab === 0 ? people.slice(0, 5) : matches.slice(page * 50, page * 50 + 50);
   return (
-    <dialog ref={ref} className="ad" onCancel={close}>
-      <div className="ad-top">
+    <dialog ref={ref} className="hgp-console" onCancel={close}>
+      <div className="hgp-console-top">
         <img width="154" src="./brand/logo-horizontal.svg" alt="HorizonsGPX" />
         <button onClick={close}>
           <ArrowLeft size={16} /> Retour au site
@@ -731,13 +735,13 @@ export default function Admin({
       {locked ? (
         <Verification unlock={refresh} />
       ) : !data ? (
-        <div className="ad-card">
+        <div className="hgp-console-card">
           {notice || 'Vérification des accès…'}{' '}
           <button onClick={refresh}>Réessayer</button>
         </div>
       ) : (
-        <div className="ad-wrap">
-          <div className="ad-menu">
+        <div className="hgp-console-wrap">
+          <div className="hgp-console-menu">
             <b>
               <ShieldCheck size={18} />
               {roles[data.role]}
@@ -758,7 +762,7 @@ export default function Admin({
             })}
           </div>
           <fieldset disabled={busy}>
-            <div className="ad-line">
+            <div className="hgp-console-line">
               <h1>{person ? 'Fiche membre' : tabs[tab]}</h1>
               <button
                 aria-label="Actualiser"
@@ -786,7 +790,7 @@ export default function Admin({
               <>
                 {tab === 0 && <Overview data={data} visit={visit} />}
                 {tab === 3 && (
-                  <div className="ad-card">
+                  <div className="hgp-console-card">
                     <p>
                       Seul le super admin peut gérer les droits. Les
                       administrateurs doivent activer la double
@@ -800,7 +804,7 @@ export default function Admin({
                   </div>
                 )}
                 {tab === 1 && (
-                  <div className="ad-actions">
+                  <div className="hgp-console-actions">
                     <Search size={18} />
                     <input
                       aria-label="Recherche"
@@ -828,7 +832,7 @@ export default function Admin({
                   </div>
                 )}
                 {[0, 1, 3].includes(tab) && (
-                  <div className="ad-card ad-list">
+                  <div className="hgp-console-card hgp-console-list">
                     {rows.map((p) => (
                       <PersonRow
                         key={p.id}
@@ -850,8 +854,8 @@ export default function Admin({
                     </p>
                     {!tickets.length && 'Aucun message.'}
                     {tickets.map((t) => (
-                      <div key={t.id} className="ad-card">
-                        <div className="ad-line">
+                      <div key={t.id} className="hgp-console-card">
+                        <div className="hgp-console-line">
                           <b>
                             {t.kind === 'probleme' ? 'Problème' : 'Suggestion'}{' '}
                             · {date(t.created_at, true)}
@@ -895,7 +899,7 @@ export default function Admin({
                   <>
                     {!logs.length && 'Aucune action enregistrée.'}
                     {logs.map((l, i) => (
-                      <div className="ad-card" key={i}>
+                      <div className="hgp-console-card" key={i}>
                         <b>
                           {actions[l.action]} · {date(l.created, true)}
                         </b>
@@ -909,7 +913,7 @@ export default function Admin({
                 )}
                 {tab === 5 && (
                   <>
-                    <div className="ad-card">
+                    <div className="hgp-console-card">
                       <h2>Accès et abonnements</h2>
                       <p>
                         Double authentification obligatoire pour
@@ -922,7 +926,7 @@ export default function Admin({
                       </p>
                       <button onClick={() => visit(3)}>Voir l’équipe</button>
                     </div>
-                    <div className="ad-card">
+                    <div className="hgp-console-card">
                       <h2>Bibliothèque publique</h2>
                       <p>
                         {data.catalog} parcours · {data.lists} listes de points
@@ -940,7 +944,7 @@ export default function Admin({
                       : tab === 4
                         ? logs.length === 50
                         : matches.length > 50)) && (
-                    <div className="ad-actions">
+                    <div className="hgp-console-actions">
                       <button
                         disabled={!page}
                         onClick={() => setPage(page - 1)}

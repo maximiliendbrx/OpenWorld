@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { supabase } from './supabase';
 const Admin = lazy(() => import('./Admin'));
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -134,6 +134,19 @@ function ZoomButtons() {
   return <div className="zoom-buttons" ref={controls}><button aria-label="Zoom avant" onClick={() => map.zoomIn()}>+</button><button aria-label="Zoom arrière" onClick={() => map.zoomOut()}>−</button></div>;
 }
 const MAX_GPX_BYTES = 30 * 1024 * 1024;
+class DashboardBoundary extends Component<{ children: ReactNode; close: () => void }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <div className="modal-backdrop"><div className="help-modal" role="alert">
+      <h2>Administration indisponible</h2>
+      <p>Reviens à tes parcours, puis actualise la page pour réessayer.</p>
+      <button onClick={this.props.close}>Retour au site</button>
+    </div></div>;
+  }
+}
+
 export default function App({ userId, storage, syncStatus, plan, user, onSignOut, onDeleteAccount, externalChange = 0 }: { userId: string; externalChange?: number; storage: Storage; syncStatus: SyncStatus; plan: Plan; user: AccountUser; onSignOut: () => void; onDeleteAccount: () => void }) {
   const [initialDraft] = useState(() => { try { return readDraft(storage); } catch { return null; } });
   const [allPoints, setPoints] = useState<Point[]>(initialDraft?.points ?? []);
@@ -712,7 +725,7 @@ export default function App({ userId, storage, syncStatus, plan, user, onSignOut
     return () => { alive = false; window.removeEventListener('focus', check); };
   }, [userId]);
   return <div className="app">
-    {staffId === userId && adminOpen && <Suspense fallback={null}><Admin key={userId} close={() => showAdmin(false)} catalog={() => { showAdmin(false); openCatalog(); }}/></Suspense>}
+    {staffId === userId && adminOpen && <DashboardBoundary close={() => showAdmin(false)}><Suspense fallback={null}><Admin key={userId} close={() => showAdmin(false)} catalog={() => { showAdmin(false); openCatalog(); }}/></Suspense></DashboardBoundary>}
     <header><a className="brand" href="./" onClick={e => { e.preventDefault(); goHome(); }}><img className="brand-logo" src="./brand/logo-horizontal.svg" alt="HorizonsGPX"/></a><nav><button className={view === 'home' || view === 'sheet' ? 'nav-link nav-current' : 'nav-link'} onClick={() => goHome()}>Mes parcours</button><button className={!home ? 'nav-link nav-current' : 'nav-link'} onClick={() => { if (allPoints.length) { setHome(false); setFit(x => x + 1); } else setNewRouteOpen(true); }}>Créer un itinéraire</button><button className={view === 'catalog' ? 'nav-link nav-current' : 'nav-link'} onClick={openCatalog}>Bibliothèque publique</button><button onClick={() => setHelp(true)}>Comment ça marche <ArrowUpRight size={15}/></button></nav><div className="header-actions"><button type="button" className="report-button" aria-label="Signaler un problème technique" title="Signaler un problème technique" onClick={() => setMessageKind('probleme')}><Bug size={16}/><span>Signaler un problème</span></button>{SUBSCRIPTIONS_ENABLED && plan === 'free' && <button className="upgrade-button" onClick={() => { startCheckout().then(url => { window.location.href = url; }).catch(error => window.alert(error instanceof Error ? error.message : 'Paiement indisponible.')); }}>Passer Pro</button>}<div className="user-menu" ref={menuRef}><button className="user-trigger" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span className="avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><ChevronDown size={15}/></button>{menuOpen && <div className="user-dropdown" role="menu"><div className="user-head"><span className="avatar large">{(user.name || user.email).charAt(0).toUpperCase()}</span><div><b>{user.name || user.email.split('@')[0]}</b><small>{user.email}</small></div></div><button role="menuitem" className="menu-phone" onClick={() => { setMenuOpen(false); openCatalog(); }}>Bibliothèque publique</button><button role="menuitem" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Mon espace</button>{staffId === userId && <button role="menuitem" onClick={() => { setMenuOpen(false); showAdmin(true); }}>Administration</button>}<button role="menuitem" onClick={() => { setMenuOpen(false); setSavedOpen(true); setSavedMessage(''); }}>Mes parcours créés</button><button role="menuitem" onClick={() => { setMenuOpen(false); setMessageKind('suggestion'); }}>Suggérer une amélioration</button><button role="menuitem" onClick={() => { setMenuOpen(false); saveCurrent(); onSignOut(); }}>Déconnexion</button></div>}</div></div></header>
     {view === 'catalog' ? <CatalogScreen userId={userId} saved={savedRoutes} library={library} onHome={goHome} onEditRoute={source => openSaved(copyFromCatalog(source))} onEditList={copyListFromCatalog}/> : sheetEntry ? <RouteSheet key={sheetEntry.id} entry={sheetEntry} onBack={goHome} onEdit={() => openSaved(sheetEntry)}/> : home ? <HomeScreen folders={folders} onCreateFolder={createFolder} onDeleteFolder={deleteFolder} onMove={movePersonalItem} firstName={(user.name || user.email.split('@')[0]).split(' ')[0]} routes={savedRoutes} draft={allPoints.length ? { name, points: allPoints.length } : null} plan={plan} onNew={() => setNewRouteOpen(true)} onOpen={openSheet} onResume={() => { setHome(false); setFit(x => x + 1); }} onDelete={deleteSaved} onFavorite={switchFavorite} library={library} onOpenList={id => { setLibraryTarget(id); setLibraryOpen(true); }}/> : <main>
       <aside className="sidebar" inert={!!stageMode}>
