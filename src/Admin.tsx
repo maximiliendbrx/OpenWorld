@@ -141,113 +141,6 @@ async function read(section: string, target?: string, page_no = 0) {
   return data;
 }
 
-function Verification({ unlock }: { unlock: () => void }) {
-  const [factor, setFactor] = useState<string>();
-  const [qr, setQr] = useState(''),
-    [secret, setSecret] = useState(''),
-    [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
-  const mfa = supabase.auth.mfa;
-  useEffect(() => {
-    void mfa.listFactors().then(({ data, error }) => {
-      if (error) setError('Vérification indisponible. Reconnecte-toi.');
-      else setFactor(data.totp[0]?.id || '');
-    });
-  }, [mfa]);
-  async function verify() {
-    setBusy(true);
-    setError('');
-    try {
-      if (!factor) {
-        // Supabase limite le nombre de facteurs. Nettoyer uniquement les associations inachevées du dashboard.
-        const listed = await mfa.listFactors();
-        if (listed.error || listed.data.totp.length) throw new Error();
-        for (const f of listed.data.all ?? []) {
-          if (f.status === 'unverified' && f.friendly_name?.startsWith('Administration ')) {
-            await mfa.unenroll({ factorId: f.id });
-          }
-        }
-        const { data, error } = await mfa.enroll({
-          factorType: 'totp',
-          issuer: 'HorizonsGPX',
-          friendlyName: 'Administration ' + Date.now(),
-        });
-        if (error) throw error;
-        setFactor(data.id);
-        setQr(data.totp.qr_code.replaceAll('#', '%23'));
-        setSecret(data.totp.secret);
-      } else {
-        const { error } = await mfa.challengeAndVerify({
-          factorId: factor,
-          code,
-        });
-        if (error) throw error;
-        setSecret('');
-        setQr('');
-        setCode('');
-        unlock();
-      }
-    } catch {
-      setError(
-        factor
-          ? 'Code incorrect ou expiré. Réessaie avec le prochain code.'
-          : 'Activation impossible. Vérifie la configuration TOTP dans Supabase.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <form
-      className="hgp-console-card hgp-console-auth"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void verify();
-      }}
-    >
-      <ShieldCheck size={36} />
-      <h2>Double authentification</h2>
-      {qr && (
-        <>
-          <p>
-            Scanne ce QR code dans Google Authenticator ou Microsoft
-            Authenticator.
-          </p>
-          <img width="200" src={qr} alt="QR code d’association" />
-          <details>
-            <summary>Afficher la clé de saisie manuelle</summary>
-            {secret}
-          </details>
-        </>
-      )}
-      {factor ? (
-        <label>
-          Code à six chiffres de ton application
-          <input
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            required
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-        </label>
-      ) : (
-        <p>
-          Associe une application d’authentification pour protéger l’accès aux
-          données des membres.
-        </p>
-      )}
-      <button className="solid" disabled={busy || factor === undefined}>
-        {factor ? 'Vérifier le code' : 'Configurer la protection'}
-      </button>
-      <div role="alert">{error}</div>
-    </form>
-  );
-}
-
 function Overview({
   data,
   visit,
@@ -530,8 +423,7 @@ function Member({
             {op === 'promote' && (
               <p>
                 Ce membre pourra consulter les coordonnées des inscrits, gérer
-                les cadeaux, suspendre des membres et traiter les messages. La
-                double authentification sera obligatoire.
+                les cadeaux, suspendre des membres et traiter les messages.
               </p>
             )}
             {op === 'suspend' && (
@@ -602,7 +494,6 @@ export default function Admin({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<Data>(),
-    [locked, setLocked] = useState(false),
     [busy, setBusy] = useState(false);
   const [tab, setTab] = useState(0),
     [filter, setFilter] = useState(''),
@@ -623,7 +514,7 @@ export default function Admin({
   }
   function fail(e: unknown) {
     if ((e as { code: string })?.code === '42501') {
-      setLocked(true);
+      setNotice('Accès refusé. Vérifie tes droits ou reconnecte-toi.');
       setData(undefined);
       setTickets([]);
       setLogs([]);
@@ -639,7 +530,6 @@ export default function Admin({
         throw new Error('Réponse administrative invalide');
       }
       setData(result);
-      setLocked(false);
     } catch (e) {
       fail(e);
     }
@@ -733,12 +623,10 @@ export default function Admin({
           <ArrowLeft size={16} /> Retour au site
         </button>
       </div>
-      {locked ? (
-        <Verification unlock={refresh} />
-      ) : !data ? (
+      {!data ? (
         <div className="hgp-console-card">
           {notice || 'Vérification des accès…'}{' '}
-          <button onClick={refresh}>Réessayer</button>
+          <button onClick={() => { setNotice(''); void refresh(); }}>Réessayer</button>
         </div>
       ) : (
         <div className="hgp-console-wrap">
@@ -793,9 +681,7 @@ export default function Admin({
                 {tab === 3 && (
                   <div className="hgp-console-card">
                     <p>
-                      Seul le super admin peut gérer les droits. Les
-                      administrateurs doivent activer la double
-                      authentification.
+                      Seul le super admin peut gérer les droits.
                     </p>
                     {data.role === 'owner' && (
                       <button className="solid" onClick={() => visit(1)}>
@@ -917,8 +803,7 @@ export default function Admin({
                     <div className="hgp-console-card">
                       <h2>Accès et abonnements</h2>
                       <p>
-                        Double authentification obligatoire pour
-                        l’administration.
+                        Accès réservé aux administrateurs connectés.
                       </p>
                       <p>
                         {SUBSCRIPTIONS_ENABLED

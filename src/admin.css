@@ -231,18 +231,6 @@ dialog.hgp-console {
   border-radius: 14px;
   padding: 20px;
 }
-.hgp-console .hgp-console-auth {
-  width: min(420px, 94%);
-  margin: 6vh auto;
-  text-align: center;
-  padding: 30px;
-  justify-items: center;
-}
-.hgp-console .hgp-console-auth input {
-  text-align: center;
-  letter-spacing: 0.3em;
-  font-size: 20px;
-}
 .hgp-console [role='alert'] {
   color: #a73524;
 }
@@ -303,9 +291,6 @@ dialog.hgp-console {
   }
   .hgp-console .hgp-console-actions input {
     width: 100%;
-  }
-  .hgp-console .hgp-console-auth {
-    padding: 18px;
   }
   .hgp-console form {
     padding: 10px;

@@ -61,13 +61,12 @@ $$;
 revoke all on function public.hgp_role() from public,anon;
 grant execute on function public.hgp_role() to authenticated;
 
-create function hgp_private.authorize() returns text language plpgsql stable set search_path='' as $$
+create or replace function hgp_private.authorize() returns text language plpgsql stable set search_path='' as $$
 declare r text:=public.hgp_role();
 begin
-  if r is null or (auth.jwt()->>'aal') is distinct from 'aal2' or not exists(
+  if r is null or not exists(
     select from auth.sessions s where s.user_id=auth.uid() and s.id=(auth.jwt()->>'session_id')::uuid
-    and s.aal='aal2' and (s.not_after is null or s.not_after>now())
-    and exists(select from auth.mfa_factors f where f.user_id=s.user_id and f.status='verified' and f.factor_type='totp')
+    and (s.not_after is null or s.not_after>now())
   ) then raise exception 'Accès refusé' using errcode='42501'; end if;
   return r;
 end $$;

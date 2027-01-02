@@ -110,6 +110,6 @@ select id,'owner' from auth.users
 where id='<UUID>'::uuid and email_confirmed_at is not null and deleted_at is null;
 ```
 
-Activer l’inscription et la vérification des facteurs TOTP dans Supabase Auth. Depuis le menu du compte, ouvrir **Administration**, associer l’application d’authentification puis valider le code. En cas de perte du téléphone, réinitialiser le facteur dans Supabase Auth après vérification d’identité. Les comptes protégés ne peuvent pas être supprimés depuis le site.
+Une fois connecté, ouvrir **Administration** depuis le menu du compte. Chaque requête vérifie le rôle et la session Supabase active. Les comptes protégés ne peuvent pas être supprimés depuis le site.
 
 Le propriétaire peut promouvoir un membre confirmé depuis **Utilisateurs** et révoquer ses droits depuis **Équipe**. Les droits de publication dans la bibliothèque restent indépendants. Les offres Pro ne modifient aucune donnée Stripe. Le journal couvre les mutations de la base par le dashboard. Les demandes de réinitialisation passent directement par Supabase Auth. Les captures restent dans les e-mails de support. Le suivi des abonnements commence avec l’état disponible lors de la migration.
